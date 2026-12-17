@@ -100,12 +100,58 @@ local function resolve_caps_after_press(key, env)
     return not key:caps()
 end
 
+-- 仅 Windows 平台：通过本地命名管道异步通知轻量纯文字胶囊 OSD（macOS 端完全不执行）
+local function send_windows_osd_raw(payload)
+    if not is_windows_platform() then
+        return
+    end
+    if not payload or payload == "" or not io or not io.open then
+        return
+    end
+    pcall(function()
+        local f = io.open("\\\\.\\pipe\\RimeStatusOSD", "wb")
+        if f then
+            f:write(payload .. "\n")
+            f:close()
+        end
+    end)
+end
+
+local function notify_windows_osd(label, env)
+    if not is_windows_platform() then
+        return
+    end
+    if env then
+        env.win_osd_visible = true
+        env.win_osd_shown_ms = now_ms(env)
+    end
+    send_windows_osd_raw(label)
+end
+
+local function hide_windows_osd(env)
+    if not is_windows_platform() then
+        return
+    end
+    if not env or not env.win_osd_visible then
+        return
+    end
+    env.win_osd_visible = false
+    if (now_ms(env) - (env.win_osd_shown_ms or 0)) <= 1000 then
+        send_windows_osd_raw("__HIDE__")
+    end
+end
+
 -- 触发一次精确的 Rime 原生状态弹窗（en / EN / de / DE）
-local function show_tip(context, opt_name, target_bool)
+local function show_tip(context, opt_name, target_bool, env)
     if context:get_option(opt_name) == target_bool then
         context:set_option(opt_name, not target_bool)
     end
     context:set_option(opt_name, target_bool)
+    if opt_name == "en_case_tip" then
+        notify_windows_osd(target_bool and "EN" or "en", env)
+    elseif opt_name == "de_case_tip" then
+        notify_windows_osd(target_bool and "DE" or "de", env)
+    end
 end
 
 local function is_active_german(context, env)
@@ -138,14 +184,18 @@ local function toggle_german_mode(engine, context, env, is_caps_now)
             end
             context:clear()
         end
+        env.suppress_ascii_osd = true
         context:set_option("ascii_mode", true)
+        env.suppress_ascii_osd = false
         context:set_option("german_keys", true)
-        show_tip(context, "de_case_tip", is_caps_now)
+        show_tip(context, "de_case_tip", is_caps_now, env)
     else
         -- 已在德文态下双击 Control：关闭德语映射并保留英文态，按当前大小写弹 en 或 EN
+        env.suppress_ascii_osd = true
         context:set_option("ascii_mode", true)
+        env.suppress_ascii_osd = false
         context:set_option("german_keys", false)
-        show_tip(context, "en_case_tip", is_caps_now)
+        show_tip(context, "en_case_tip", is_caps_now, env)
     end
 end
 
@@ -171,7 +221,9 @@ function M.init(env)
     elseif caps_mode == "false" then
         env.caps_post_toggle = false
     else
-        env.caps_post_toggle = is_windows_platform()
+        -- Weasel TSF (KeyEvent.cpp) 已将 VK_CAPITAL 的 LOCK_MASK 反转回 pre-toggle，
+        -- 与 macOS 鼠须管一致，因此双端 auto 均为 false
+        env.caps_post_toggle = false
     end
 
     env.ctrl_down = false
@@ -191,15 +243,25 @@ function M.init(env)
     env.pending_caps_en_popup = false
     env.pending_shift_caps_en_popup = false
     env.entered_ascii_via_caps = false
+    env.suppress_ascii_osd = false
+    env.win_osd_visible = false
+    env.win_osd_shown_ms = 0
+    env.seen_key_event = false
+    env.init_ms = now_ms(env)
 
     local context = env.engine.context
     env.option_notifier = context.option_update_notifier:connect(function(ctx, name)
         if name == "ascii_mode" then
             local is_ascii = ctx:get_option("ascii_mode")
+            local is_startup = (not env.seen_key_event) and ((now_ms(env) - env.init_ms) < 120)
             if is_ascii and (env.pending_caps_en_popup or env.pending_shift_caps_en_popup) then
                 env.pending_caps_en_popup = false
                 env.pending_shift_caps_en_popup = false
-                show_tip(ctx, "en_case_tip", true)
+                show_tip(ctx, "en_case_tip", true, env)
+            elseif is_ascii then
+                if not env.suppress_ascii_osd and not is_startup then
+                    notify_windows_osd("en", env)
+                end
             elseif not is_ascii then
                 env.pending_caps_en_popup = false
                 env.pending_shift_caps_en_popup = false
@@ -208,15 +270,29 @@ function M.init(env)
                 if ctx:get_option("german_keys") then
                     ctx:set_option("german_keys", false)
                 end
+                if not env.suppress_ascii_osd and not is_startup then
+                    notify_windows_osd("中", env)
+                end
             end
         end
     end)
+
+    -- 仅 Windows：一旦进入中文组词（候选窗即将弹出），立即隐藏状态胶囊防止重叠
+    if is_windows_platform() and context.update_notifier then
+        env.update_notifier = context.update_notifier:connect(function(ctx)
+            if env.win_osd_visible and ctx:is_composing() then
+                hide_windows_osd(env)
+            end
+        end)
+    end
 end
 
 function M.func(key, env)
     if env.reinjecting then
         return kNoop
     end
+
+    env.seen_key_event = true
 
     local engine = env.engine
     local context = engine.context
@@ -300,7 +376,7 @@ function M.func(key, env)
 
         -- 2a. 激活德文态内按 Caps Lock：严格保持德文态，切 de ↔ DE，返回 kRejected 让系统切换大写灯
         if is_active_german(context, env) then
-            show_tip(context, "de_case_tip", new_caps)
+            show_tip(context, "de_case_tip", new_caps, env)
             return kRejected
         end
 
@@ -328,8 +404,15 @@ function M.func(key, env)
         end
 
         --     其余英文态（如 Shift 切入英文，或从德文退回英文）：保持英文态，在 en ↔ EN 间切换弹窗
-        show_tip(context, "en_case_tip", new_caps)
+        show_tip(context, "en_case_tip", new_caps, env)
         return kRejected
+    end
+
+    -- 2.4 仅 Windows：中文态按下可打印输入键（如字母）的瞬间立刻隐藏状态胶囊，避免与候选窗重叠
+    if is_windows_platform() and env.win_osd_visible and (not is_rel) and (not context:get_option("ascii_mode")) then
+        if kc >= 0x20 and kc <= 0x7e and not has_blocking_modifier(key) then
+            hide_windows_osd(env)
+        end
     end
 
     -- 2.5 从大写 EN/DE 按 Shift 切回中文后，若键盘 Caps Lock 灯仍亮着，剥离 Lock 标志并重注入，让中文拼音正常可用
@@ -379,6 +462,10 @@ function M.fini(env)
         env.option_notifier:disconnect()
         env.option_notifier = nil
     end
+    if env.update_notifier then
+        env.update_notifier:disconnect()
+        env.update_notifier = nil
+    end
     env.ctrl_down = false
     env.ctrl_dirty = false
     env.last_ctrl_tap_ms = 0
@@ -389,6 +476,10 @@ function M.fini(env)
     env.pending_caps_en_popup = false
     env.pending_shift_caps_en_popup = false
     env.entered_ascii_via_caps = false
+    env.suppress_ascii_osd = false
+    env.win_osd_visible = false
+    env.win_osd_shown_ms = 0
+    env.seen_key_event = false
 end
 
 return M

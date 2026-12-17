@@ -118,7 +118,7 @@ echo [源目录]   %SCRIPT_DIR%
 echo [目标目录] %RIME_USER_DIR%
 
 set "FILES=default.yaml default.custom.yaml rime_ice.schema.yaml rime_ice.dict.yaml rime_ice.custom.yaml melt_eng.schema.yaml melt_eng.dict.yaml radical_pinyin.schema.yaml radical_pinyin.dict.yaml custom_phrase.txt symbols_v.yaml symbols_caps_v.yaml weasel.custom.yaml"
-set "DIRS=cn_dicts en_dicts lua opencc"
+set "DIRS=cn_dicts en_dicts lua opencc win_osd"
 
 if "%DRY_RUN%"=="1" (
     echo.
@@ -126,10 +126,17 @@ if "%DRY_RUN%"=="1" (
     for %%F in (%FILES%) do if exist "%SCRIPT_DIR%\%%F" echo   FILE  %%F
     for %%D in (%DIRS%) do if exist "%SCRIPT_DIR%\%%D" echo   DIR   %%D\
     echo [Dry Run] 随后将执行 "%WEASEL_DEPLOYER%" /deploy
+    echo [Dry Run] 并启动 Windows 纯文字状态胶囊 %RIME_USER_DIR%\win_osd\RimeStatusOSD.exe（含开机自启快捷方式）
     exit /b 0
 )
 
 if not exist "%RIME_USER_DIR%" mkdir "%RIME_USER_DIR%"
+
+REM 同步 win_osd 前先优雅退出已在运行的 RimeStatusOSD.exe，防止文件占用导致覆盖失败
+if exist "%RIME_USER_DIR%\win_osd\RimeStatusOSD.exe" (
+    "%RIME_USER_DIR%\win_osd\RimeStatusOSD.exe" --exit >nul 2>&1
+    timeout /t 1 /nobreak >nul 2>&1
+)
 
 set /a COPIED_FILES=0
 for %%F in (%FILES%) do (
@@ -157,10 +164,34 @@ for %%D in (%DIRS%) do (
 
 echo [同步完成] 已同步 !COPIED_FILES! 个配置文件与 !COPIED_DIRS! 个资源目录（已保留本机词频与 user.yaml）。
 echo [正在部署] 运行 WeaselDeployer.exe /deploy ...
-"%WEASEL_DEPLOYER%" /deploy
+start "" /wait "%WEASEL_DEPLOYER%" /deploy
 if errorlevel 1 (
     echo [警告] 自动部署返回非零退出码，请右键任务栏小狼毫图标手动点一次「重新部署」。
     exit /b 1
+)
+
+REM 使用系统内置 .NET csc.exe 从最新源码现场零依赖编译 RimeStatusOSD.exe
+set "OSD_DIR=%RIME_USER_DIR%\win_osd"
+set "OSD_EXE=%OSD_DIR%\RimeStatusOSD.exe"
+set "OSD_SRC=%OSD_DIR%\RimeStatusOSD.cs"
+if exist "%OSD_SRC%" (
+    set "CSC_EXE=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    if not exist "!CSC_EXE!" set "CSC_EXE=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+    if exist "!CSC_EXE!" (
+        echo [正在编译] 生成轻量状态胶囊 RimeStatusOSD.exe ...
+        set "WPF_DIR=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\WPF"
+        if not exist "!WPF_DIR!\UIAutomationClient.dll" set "WPF_DIR=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\WPF"
+        "!CSC_EXE!" /nologo /target:winexe /optimize+ /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:Accessibility.dll /r:"!WPF_DIR!\WindowsBase.dll" /r:"!WPF_DIR!\UIAutomationClient.dll" /r:"!WPF_DIR!\UIAutomationTypes.dll" /out:"%OSD_EXE%" "%OSD_SRC%"
+        if errorlevel 1 (
+            echo [警告] RimeStatusOSD.exe 编译失败，跳过状态胶囊启动。
+        )
+    )
+)
+
+if exist "%OSD_EXE%" (
+    echo [启动胶囊] 启动轻量纯文字状态胶囊并写入开机自启 ...
+    start "" "%OSD_EXE%" --replace
+    powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $lnk = $ws.CreateShortcut([Environment]::GetFolderPath('Startup') + '\RimeStatusOSD.lnk'); $lnk.TargetPath = $env:OSD_EXE; $lnk.WorkingDirectory = $env:OSD_DIR; $lnk.Description = 'Rime Weasel Liquid Glass Pure-Text Status Pill'; $lnk.Save()" >nul 2>&1
 )
 
 echo [全部完成] Windows 小狼毫配置已同步并生效。

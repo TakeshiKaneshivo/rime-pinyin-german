@@ -8,7 +8,7 @@
   - `rime_ice.custom.yaml` + `lua/german_keys.lua`：德语字符键插件（快速按两下 `Control` 切换）
 - **液态玻璃皮肤（双端各自读取、共存不冲突）**：
   - `squirrel.custom.yaml`：macOS 鼠须管 9 套（18 组浅/深自动切换）液态玻璃皮肤，默认 `default`（极净无高亮：无高亮块、编号与文字完全统一，`10/8`）
-  - `weasel.custom.yaml`：Windows 小狼毫同源 9 套（18 组浅/深自动切换）液态玻璃皮肤，默认 `default`（极净无高亮且 `mark_text: ''`，`10/8`）
+  - `weasel.custom.yaml` + `win_osd/`：Windows 小狼毫同源 9 套（18 组浅/深自动切换）液态玻璃皮肤，默认 `default`（极净无高亮、隐藏翻页箭头、无脏边阴影、98% 丝绒磨砂背板、`Noto Sans SC` 11/8pt 纤薄字号）；关闭小狼毫原生带 48px 大图标的状态气泡，改由 Windows 轻量纯文字居中胶囊 `win_osd/RimeStatusOSD.cs`（`build.cmd` 部署时自动零依赖编译，仅 Windows 启用，macOS 零改动）渲染 `中 / en / EN / de / DE`
 - **雾凇拼音基础文件**：`default.yaml`、`rime_ice.*`、`melt_eng.*`、`radical_pinyin.*`、`custom_phrase.txt`、`symbols*.yaml`、`cn_dicts/`、`en_dicts/`、`opencc/`、`lua/`
 
 ## 德语字符键（ÄÖÜß）与状态弹窗规则
