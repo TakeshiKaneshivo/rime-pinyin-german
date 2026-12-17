@@ -1,0 +1,82 @@
+# Rime dictionary
+# encoding: utf-8
+#
+# 现代 IT / 编程 / AI 英文专名混输词库（挂载于 melt_eng.dict.yaml）
+# 第二列编码保持原样大小写与符号（与 en_ext.dict.yaml 一致），由 melt_eng 拼写派生规则自动处理大小写并防止 2-3 字母缩写撞中文简拼
+---
+name: en_it
+version: "2026-12-18"
+sort: by_weight
+...
+Kling	Kling
+HuggingFace	HuggingFace
+LangGraph	LangGraph
+LlamaIndex	LlamaIndex
+vLLM	vLLM
+SGLang	SGLang
+TensorRT	TensorRT
+ONNX	ONNX
+GGUF	GGUF
+SafeTensors	SafeTensors
+QLoRA	QLoRA
+GraphRAG	GraphRAG
+RLHF	RLHF
+DPO	DPO
+GRPO	GRPO
+MoE	MoE
+A2A	A2A
+Rerank	Rerank
+Multimodal	Multimodal
+JAX	JAX
+Triton	Triton
+cuDNN	cuDNN
+ROCm	ROCm
+MLX	MLX
+CoreML	CoreML
+Devin	Devin
+Cline	Cline
+Aider	Aider
+Deno	Deno
+Bun	Bun
+pnpm	pnpm
+uv	uv
+SvelteKit	SvelteKit
+TailwindCSS	TailwindCSS
+Radix	Radix
+Rollup	Rollup
+Biome	Biome
+Storybook	Storybook
+SpringBoot	SpringBoot
+Valkey	Valkey
+Milvus	Milvus
+Qdrant	Qdrant
+Pinecone	Pinecone
+Weaviate	Weaviate
+Pgvector	Pgvector
+SSE	SSE
+NATS	NATS
+Pulsar	Pulsar
+Podman	Podman
+Istio	Istio
+GitOps	GitOps
+ArgoCD	ArgoCD
+Firebase	Firebase
+PlanetScale	PlanetScale
+Upstash	Upstash
+Fly.io	Fly.io
+Caddy	Caddy
+HAProxy	HAProxy
+OpenTelemetry	OpenTelemetry
+Datadog	Datadog
+Jaeger	Jaeger
+OIDC	OIDC
+SAML	SAML
+JWT	JWT
+RBAC	RBAC
+CORS	CORS
+CSRF	CSRF
+XSS	XSS
+CSP	CSP
+mTLS	mTLS
+VSCode	VSCode
+OhMyZsh	OhMyZsh

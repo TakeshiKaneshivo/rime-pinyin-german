@@ -1,0 +1,7 @@
+# Windows 批处理脚本必须使用 CRLF，避免 cmd.exe 解析 UTF-8 中文时偏移错位
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# macOS / Git Bash 脚本必须使用 LF
+build text eol=lf
+*.sh text eol=lf

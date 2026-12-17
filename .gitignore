@@ -9,3 +9,5 @@ sync/
 .DS_Store
 Thumbs.db
 win_osd/*.exe
+*.gram
+*.gram*.part

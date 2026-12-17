@@ -12,6 +12,10 @@ import_tables:
   - cn_dicts/tencent  # 腾讯词向量（大词库，部署时间较长）
   - cn_dicts/others   # 一些杂项
 
+  # 扩展垂直领域词库（置于基础词库之下，仅保留 3 字及以上且已完全去重，不干扰雾凇核心词频）
+  - cn_dicts/it_tech  # IT / 编程 / AI 专业术语（现代 AI/LLM/云原生/工程术语）
+  - cn_dicts/moegirl  # 萌娘百科精校版（二次元 / 游戏 / 社区热梗，3 字及以上，权重 1）
+
   # 建议把扩展词库放到下面，有重复词条时，最上面的权重生效
   # - mydict1           # 挂载配置目录下的 mydict1.dict.yaml 词库文件
   # - cn_dicts/mydict2  # 挂载 cn_dicts 目录里的 mydict2.dict.yaml 词库文件
