@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ============================================================================
+# Rime Cross-Platform Sync & Deploy Script (macOS Squirrel / Windows Weasel)
+# Usage:
+#   ./build macos            # Sync & deploy to macOS Squirrel
+#   ./build window[s]        # Sync & deploy to Windows Weasel (via Git Bash)
+#   ./build                  # Auto-detect current OS
+#   ./build macos --dry-run  # Preview files without writing
+# ============================================================================
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+DRY_RUN=0
+TARGET=""
+
+usage() {
+  cat <<'EOF'
+Rime 配置一键同步与部署脚本（支持 macOS 鼠须管 / Windows 小狼毫）
+
+用法：
+  ./build [macos|window|windows] [--dry-run]
+
+示例：
+  ./build                  自动识别当前系统并同步部署
+  ./build macos            检查本机鼠须管 (Squirrel)，同步配置并重新部署
+  ./build window           在 Windows (Git Bash) 下检查小狼毫并同步部署
+  ./build macos --dry-run  仅预览将同步的文件，不写入磁盘
+
+提示：Windows CMD / PowerShell 请直接执行 .\build window 或 .\build windows（自动调用 build.cmd）
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --dry-run|-n)
+      DRY_RUN=1
+      ;;
+    macos|mac|darwin|squirrel)
+      TARGET="macos"
+      ;;
+    window|windows|win|weasel)
+      TARGET="windows"
+      ;;
+    *)
+      echo "[错误] 未知参数：$arg" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+UNAME_S="$(uname -s)"
+if [ -z "$TARGET" ]; then
+  case "$UNAME_S" in
+    Darwin) TARGET="macos" ;;
+    MINGW*|MSYS*|CYGWIN*) TARGET="windows" ;;
+    *)
+      echo "[错误] 无法自动识别当前系统 ($UNAME_S)，请显式指定 macos 或 windows。" >&2
+      exit 1
+      ;;
+  esac
+fi
+
+sync_macos() {
+  if [ "$UNAME_S" != "Darwin" ]; then
+    echo "[错误] 当前系统不是 macOS ($UNAME_S)，无法部署到 macOS 鼠须管。" >&2
+    exit 1
+  fi
+
+  local squirrel_app=""
+  if [ -d "/Library/Input Methods/Squirrel.app" ]; then
+    squirrel_app="/Library/Input Methods/Squirrel.app"
+  elif [ -d "$HOME/Library/Input Methods/Squirrel.app" ]; then
+    squirrel_app="$HOME/Library/Input Methods/Squirrel.app"
+  fi
+
+  if [ -z "$squirrel_app" ]; then
+    echo "[未检测到鼠须管] 未找到 Squirrel.app（已检查 /Library/Input Methods/ 与 ~/Library/Input Methods/）。" >&2
+    echo "请先安装鼠须管：https://rime.im  或执行：brew install --cask squirrel" >&2
+    exit 1
+  fi
+
+  local version="unknown"
+  if command -v defaults >/dev/null 2>&1; then
+    version="$(defaults read "$squirrel_app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || defaults read "$squirrel_app/Contents/Info.plist" CFBundleVersion 2>/dev/null || echo unknown)"
+  fi
+
+  local target_dir="$HOME/Library/Rime"
+  echo "[检测成功] 已找到鼠须管 Squirrel ($version)：$squirrel_app"
+  echo "[源目录]   $SCRIPT_DIR"
+  echo "[目标目录] $target_dir"
+
+  local files=(
+    "default.yaml"
+    "default.custom.yaml"
+    "rime_ice.schema.yaml"
+    "rime_ice.dict.yaml"
+    "rime_ice.custom.yaml"
+    "melt_eng.schema.yaml"
+    "melt_eng.dict.yaml"
+    "radical_pinyin.schema.yaml"
+    "radical_pinyin.dict.yaml"
+    "custom_phrase.txt"
+    "symbols_v.yaml"
+    "symbols_caps_v.yaml"
+    "squirrel.custom.yaml"
+  )
+  local dirs=(
+    "cn_dicts"
+    "en_dicts"
+    "lua"
+    "opencc"
+  )
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo ""
+    echo "[Dry Run] 以下文件与目录将被同步到 $target_dir（不改动 user.yaml / installation.yaml / *.userdb）："
+    for f in "${files[@]}"; do
+      [ -f "$SCRIPT_DIR/$f" ] && echo "  FILE  $f"
+    done
+    for d in "${dirs[@]}"; do
+      [ -d "$SCRIPT_DIR/$d" ] && echo "  DIR   $d/"
+    done
+    echo "[Dry Run] 随后将执行 rime_deployer --build 与 Squirrel --reload。"
+    exit 0
+  fi
+
+  mkdir -p "$target_dir"
+
+  local copied_files=0
+  for f in "${files[@]}"; do
+    if [ -f "$SCRIPT_DIR/$f" ]; then
+      cp -f "$SCRIPT_DIR/$f" "$target_dir/$f"
+      copied_files=$((copied_files + 1))
+    fi
+  done
+
+  local copied_dirs=0
+  for d in "${dirs[@]}"; do
+    if [ -d "$SCRIPT_DIR/$d" ]; then
+      mkdir -p "$target_dir/$d"
+      if command -v rsync >/dev/null 2>&1; then
+        rsync -a --delete --exclude '.DS_Store' "$SCRIPT_DIR/$d/" "$target_dir/$d/"
+      else
+        rm -rf "$target_dir/$d"
+        cp -R "$SCRIPT_DIR/$d" "$target_dir/$d"
+      fi
+      copied_dirs=$((copied_dirs + 1))
+    fi
+  done
+
+  echo "[同步完成] 已同步 ${copied_files} 个配置文件与 ${copied_dirs} 个资源目录（已保留本机词频与 user.yaml）。"
+
+  local deployer="$squirrel_app/Contents/MacOS/rime_deployer"
+  local squirrel_bin="$squirrel_app/Contents/MacOS/Squirrel"
+  local shared_dir="$squirrel_app/Contents/SharedSupport"
+
+  if [ -x "$deployer" ]; then
+    echo "[正在编译] 运行 rime_deployer --build ..."
+    "$deployer" --build "$target_dir" "$shared_dir"
+  fi
+  if [ -x "$squirrel_bin" ]; then
+    echo "[正在重载] 通知鼠须管重新加载配置 ..."
+    "$squirrel_bin" --reload
+  fi
+
+  echo "[全部完成] macOS 鼠须管配置已同步并生效。"
+}
+
+sync_windows() {
+  case "$UNAME_S" in
+    MINGW*|MSYS*|CYGWIN*)
+      if [ ! -f "$SCRIPT_DIR/build.cmd" ]; then
+        echo "[错误] 缺少 $SCRIPT_DIR/build.cmd。" >&2
+        exit 1
+      fi
+      local args=("windows")
+      if [ "$DRY_RUN" -eq 1 ]; then
+        args+=("--dry-run")
+      fi
+      cmd.exe //c "$(cygpath -w "$SCRIPT_DIR/build.cmd")" "${args[@]}"
+      ;;
+    *)
+      echo "[提示] 当前运行在 $UNAME_S，无法直接访问 Windows 的小狼毫安装目录与 %APPDATA%\\Rime。" >&2
+      echo "请将本目录复制到 Windows 后，在 PowerShell 或 CMD 中运行：" >&2
+      echo "  .\\build window" >&2
+      echo "或在 Git Bash 中运行：" >&2
+      echo "  ./build window" >&2
+      exit 1
+      ;;
+  esac
+}
+
+if [ "$TARGET" = "macos" ]; then
+  sync_macos
+else
+  sync_windows
+fi

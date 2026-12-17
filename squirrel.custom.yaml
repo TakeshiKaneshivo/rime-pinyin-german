@@ -1,0 +1,351 @@
+# ============================================================================
+# Liquid Glass (macOS 26 Tahoe 风格) · Rime 鼠须管 (Squirrel 1.0+) 皮肤配置
+# 包含 9 套液态玻璃方案 (Default + A–H)，每套均含浅色 + 深色，原生跟随系统自动切换
+#
+# 放置路径：~/Library/Rime/squirrel.custom.yaml
+# 生效方式：点顶部菜单栏鼠须管图标 →「重新部署」(或 Command+Option+`)
+# 切换方案：修改下方 style 里的 color_scheme 与 color_scheme_dark 两行即可
+#
+# 9 套方案速查（替换 <name> 为对应英文名）：
+#   default  -> 默认 · 极净无高亮（默认，无高亮块 · 编号与候选词完全不高亮 · 极致统一）
+#   crystal  -> A · 冰晶原色（中性毛玻璃 + Apple 蓝胶囊）
+#   clear    -> B · 极光冰透（极透霜白胶囊 + 极光蓝编号）
+#   prism    -> C · 霓虹棱镜（冷冽冰蓝毛玻璃 + 宝石蓝胶囊）
+#   obsidian -> D · 黑曜液镜（黑白高对比哑光玻璃）
+#   amethyst -> E · 暮光紫晶（淡薰衣草紫玻璃 + 鸢尾紫胶囊）
+#   mint     -> F · 晨雾翡翠（薄荷青玻璃 + 翡翠绿胶囊）
+#   amber    -> G · 琥珀流金（暖香槟玻璃 + 琥珀高亮）
+#   sakura   -> H · 樱绯琉璃（樱花粉玻璃 + 珊瑚玫红胶囊）
+# ============================================================================
+
+patch:
+  style/+:
+    # 自动跟随 macOS 浅色 / 深色模式切换（默认启用 default 极净无高亮）
+    color_scheme: liquid_glass_default_light
+    color_scheme_dark: liquid_glass_default_dark
+
+    # 单行横排浮动胶囊（与 macOS 行内拼音预编辑一致，无顶部预编辑栏）
+    candidate_list_layout: linear
+    text_orientation: horizontal
+    inline_preedit: true
+    inline_candidate: false
+    memorize_size: true
+    show_paging: false
+
+    # macOS 原生毛玻璃（NSVisualEffectView）
+    # mutual_exclusive 必须为 false，让半透明高亮胶囊像 CSS 一样叠在玻璃背板上，不镂空背板
+    translucency: true
+    mutual_exclusive: false
+
+    # 纤薄胶囊几何（对齐 wetype / Fcitx5 紧凑比例）：
+    # Squirrel 边距 edgeInset = border + corner_radius，负 border 可压薄高度并去掉双层黑边，
+    # 让 macOS 窗口自带的 1px 极细毛玻璃边缘干净呈现（高亮块距外缘约 1.5pt）
+    corner_radius: 10
+    hilited_corner_radius: 8
+    border_height: -5
+    border_width: -1
+    line_spacing: 4
+    spacing: 6
+    shadow_size: 0
+
+    # 候选词格式：去掉编号后圆点，用 1/4 em 细空格贴近 wetype / Fcitx5 观感（必须双引号才能转义 \u2005）
+    candidate_format: "[label]\u2005[candidate][comment]"
+
+    # 字号对齐 wetype.conf / Liquid Glass（正文 16pt，编号与注释 12pt）
+    font_face: 'PingFang SC'
+    font_point: 16
+    label_font_face: 'SF Pro Text'
+    label_font_point: 12
+    comment_font_face: 'PingFang SC'
+    comment_font_point: 12
+    preedit_font_face: 'PingFang SC'
+    preedit_font_point: 16
+
+  preset_color_schemes/+:
+    liquid_glass_default_light:
+      name: '液态玻璃 · 默认 · 极净无高亮 (Default) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0x96faf8f7
+      border_color: 0xdcffffff
+      text_color: 0xe6161212
+      hilited_text_color: 0xe6161212
+      candidate_text_color: 0xe6161212
+      label_color: 0xa6666363
+      comment_text_color: 0x8c7c726e
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xe6161212
+      hilited_candidate_label_color: 0xa6666363
+      hilited_comment_text_color: 0x8c7c726e
+
+    liquid_glass_default_dark:
+      name: '液态玻璃 · 默认 · 极净无高亮 (Default) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0x9c1e1816
+      border_color: 0x38ffffff
+      text_color: 0xe6faf6f5
+      hilited_text_color: 0xe6faf6f5
+      candidate_text_color: 0xe6faf6f5
+      label_color: 0x9eb2aeae
+      comment_text_color: 0x80beb4b0
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xe6faf6f5
+      hilited_candidate_label_color: 0x9eb2aeae
+      hilited_comment_text_color: 0x80beb4b0
+
+    liquid_glass_crystal_light:
+      name: '液态玻璃 · A · 冰晶原色 (Crystal) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb0fbf7f5
+      border_color: 0xccffffff
+      text_color: 0xe61f1d1d
+      hilited_text_color: 0xffff7a00
+      candidate_text_color: 0xe61f1d1d
+      label_color: 0xcc736e6e
+      comment_text_color: 0xb8736e6e
+      hilited_candidate_back_color: 0xddff7a00
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xd9ffffff
+      hilited_comment_text_color: 0xccffffff
+
+    liquid_glass_crystal_dark:
+      name: '液态玻璃 · A · 冰晶原色 (Crystal) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xad26201e
+      border_color: 0x30ffffff
+      text_color: 0xebf7f5f5
+      hilited_text_color: 0xffff9c40
+      candidate_text_color: 0xebf7f5f5
+      label_color: 0xb8b2aeae
+      comment_text_color: 0xb89d9898
+      hilited_candidate_back_color: 0xddff840a
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xd9ffffff
+      hilited_comment_text_color: 0xccffffff
+
+    liquid_glass_clear_light:
+      name: '液态玻璃 · B · 极光冰透 (Clear) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0x8fffffff
+      border_color: 0xdbffffff
+      text_color: 0xe01e1c1c
+      hilited_text_color: 0xffff7a00
+      candidate_text_color: 0xe01e1c1c
+      label_color: 0xcc666363
+      comment_text_color: 0xb0666363
+      hilited_candidate_back_color: 0xccffffff
+      hilited_candidate_text_color: 0xff0c0a0a
+      hilited_candidate_label_color: 0xffff7a00
+      hilited_comment_text_color: 0xcc3c3a3a
+
+    liquid_glass_clear_dark:
+      name: '液态玻璃 · B · 极光冰透 (Clear) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0x96201816
+      border_color: 0x38ffffff
+      text_color: 0xe0f7f2f2
+      hilited_text_color: 0xffffd264
+      candidate_text_color: 0xe0f7f2f2
+      label_color: 0xa6b2aeae
+      comment_text_color: 0xa6938e8e
+      hilited_candidate_back_color: 0x29ffffff
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xffffd264
+      hilited_comment_text_color: 0xcceae5e5
+
+    liquid_glass_prism_light:
+      name: '液态玻璃 · C · 霓虹棱镜 (Prism) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb0fff5ee
+      border_color: 0xdcffffff
+      text_color: 0xe62a170f
+      hilited_text_color: 0xffc78402
+      candidate_text_color: 0xe62a170f
+      label_color: 0xcc695547
+      comment_text_color: 0xcc8b7464
+      hilited_candidate_back_color: 0xd9ff6600
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xfffeeadb
+      hilited_comment_text_color: 0xfffef2e0
+
+    liquid_glass_prism_dark:
+      name: '液态玻璃 · C · 霓虹棱镜 (Prism) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb02e1d13
+      border_color: 0x3dfcd37d
+      text_color: 0xebfff9f0
+      hilited_text_color: 0xfff8bd38
+      candidate_text_color: 0xebfff9f0
+      label_color: 0xccb8a394
+      comment_text_color: 0x99fcd37d
+      hilited_candidate_back_color: 0xe0eb6325
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xfffde6ba
+      hilited_comment_text_color: 0xfffef2e0
+
+    liquid_glass_obsidian_light:
+      name: '液态玻璃 · D · 黑曜液镜 (Obsidian) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xc4fcfafa
+      border_color: 0xd9ffffff
+      text_color: 0xf01f1d1d
+      hilited_text_color: 0xff1f1d1d
+      candidate_text_color: 0xf01f1d1d
+      label_color: 0xcc736e6e
+      comment_text_color: 0xb8736e6e
+      hilited_candidate_back_color: 0xe01f1d1d
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xffd6d1d1
+      hilited_comment_text_color: 0xffccc7c7
+
+    liquid_glass_obsidian_dark:
+      name: '液态玻璃 · D · 黑曜液镜 (Obsidian) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xc41a1616
+      border_color: 0x2effffff
+      text_color: 0xf0f7f5f5
+      hilited_text_color: 0xffffffff
+      candidate_text_color: 0xf0f7f5f5
+      label_color: 0xcc9d9898
+      comment_text_color: 0xb8938e8e
+      hilited_candidate_back_color: 0xe6f7f5f5
+      hilited_candidate_text_color: 0xff141111
+      hilited_candidate_label_color: 0xff4a4848
+      hilited_comment_text_color: 0xff4a4848
+
+    liquid_glass_amethyst_light:
+      name: '液态玻璃 · E · 暮光紫晶 (Amethyst) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb0fff3f7
+      border_color: 0xdbffffff
+      text_color: 0xeb421923
+      hilited_text_color: 0xffed3a7c
+      candidate_text_color: 0xeb421923
+      label_color: 0xcc8a5e6b
+      comment_text_color: 0xb89e6f7c
+      hilited_candidate_back_color: 0xdbed3a7c
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xfffee9ed
+      hilited_comment_text_color: 0xffffe8f3
+
+    liquid_glass_amethyst_dark:
+      name: '液态玻璃 · E · 暮光紫晶 (Amethyst) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb029161b
+      border_color: 0x38feb4d8
+      text_color: 0xebfff3f5
+      hilited_text_color: 0xfffc84c0
+      candidate_text_color: 0xebfff3f5
+      label_color: 0xc4c09ea7
+      comment_text_color: 0xb8b58d98
+      hilited_candidate_back_color: 0xd9ea3393
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xffffe8f3
+      hilited_comment_text_color: 0xfffee9ed
+
+    liquid_glass_mint_light:
+      name: '液态玻璃 · F · 晨雾翡翠 (Mint) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb2f5faef
+      border_color: 0xdcffffff
+      text_color: 0xeb22290f
+      hilited_text_color: 0xff699605
+      candidate_text_color: 0xeb22290f
+      label_color: 0xcc66704c
+      comment_text_color: 0xb877825c
+      hilited_candidate_back_color: 0xdb81b910
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xffe5fad1
+      hilited_comment_text_color: 0xfff5fdec
+
+    liquid_glass_mint_dark:
+      name: '液态玻璃 · F · 晨雾翡翠 (Mint) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb21c2111
+      border_color: 0x36b7e76e
+      text_color: 0xebf5fdec
+      hilited_text_color: 0xff99d334
+      candidate_text_color: 0xebf5fdec
+      label_color: 0xc4a7b38e
+      comment_text_color: 0xb896a37b
+      hilited_candidate_back_color: 0xd981b910
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xffe5fad1
+      hilited_comment_text_color: 0xfff5fdec
+
+    liquid_glass_amber_light:
+      name: '液态玻璃 · G · 琥珀流金 (Amber) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb5f0faff
+      border_color: 0xdfffffff
+      text_color: 0xeb182029
+      hilited_text_color: 0xff0677d9
+      candidate_text_color: 0xeb182029
+      label_color: 0xcc5a7085
+      comment_text_color: 0xb86b8399
+      hilited_candidate_back_color: 0x2e0b9ef5
+      hilited_candidate_text_color: 0xff0f3578
+      hilited_candidate_label_color: 0xff0677d9
+      hilited_comment_text_color: 0xcc0953b4
+
+    liquid_glass_amber_dark:
+      name: '液态玻璃 · G · 琥珀流金 (Amber) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb2141c22
+      border_color: 0x364dd3fc
+      text_color: 0xebe7f6fd
+      hilited_text_color: 0xff24bffb
+      candidate_text_color: 0xebe7f6fd
+      label_color: 0xc289a2b5
+      comment_text_color: 0xb8758ea1
+      hilited_candidate_back_color: 0x360b9ef5
+      hilited_candidate_text_color: 0xffc7f3fe
+      hilited_candidate_label_color: 0xff24bffb
+      hilited_comment_text_color: 0xcc4dd3fc
+
+    liquid_glass_sakura_light:
+      name: '液态玻璃 · H · 樱绯琉璃 (Sakura) · 浅色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb2f6f2ff
+      border_color: 0xdeffffff
+      text_color: 0xeb261936
+      hilited_text_color: 0xff481de1
+      candidate_text_color: 0xeb261936
+      label_color: 0xcc705c8a
+      comment_text_color: 0xb8846f9e
+      hilited_candidate_back_color: 0xd45e3ff4
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xffe6e4ff
+      hilited_comment_text_color: 0xfff2f1ff
+
+    liquid_glass_sakura_dark:
+      name: '液态玻璃 · H · 樱绯琉璃 (Sakura) · 深色'
+      author: 'Liquid Glass (macOS 26 Style)'
+      color_space: srgb
+      back_color: 0xb21d1525
+      border_color: 0x38afa4fd
+      text_color: 0xebf2f1ff
+      hilited_text_color: 0xff8571fb
+      candidate_text_color: 0xebf2f1ff
+      label_color: 0xc2a496bd
+      comment_text_color: 0xb89082a8
+      hilited_candidate_back_color: 0xd98571fb
+      hilited_candidate_text_color: 0xffffffff
+      hilited_candidate_label_color: 0xffe6e4ff
+      hilited_comment_text_color: 0xfff2f1ff

@@ -1,0 +1,10 @@
+# Rime 本地缓存与单机运行时文件（换设备重新部署后会自动生成）
+build/
+*.userdb/
+*.userdb.kct
+*.userdb.txt
+user.yaml
+installation.yaml
+sync/
+.DS_Store
+Thumbs.db

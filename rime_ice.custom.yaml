@@ -1,0 +1,31 @@
+# ============================================================================
+# 雾凇拼音 (rime_ice) 定制补丁（macOS 鼠须管 + Windows 小狼毫 100% 共用）
+# 挂载德语字符键插件 (lua/german_keys.lua)，双端统一快速按两下 Control 切换
+# 状态弹窗统一为：中 / en / EN / de / DE
+#
+# 放置路径：
+#   macOS:   ~/Library/Rime/rime_ice.custom.yaml
+#   Windows: %APPDATA%\Rime\rime_ice.custom.yaml
+# ============================================================================
+
+patch:
+  # 1. 将雾凇默认 ascii_mode 的提示从 [ 中, Ａ ] 统一改为 [ 中, en ]
+  switches/@0/states: [ 中, en ]
+
+  # 2. 追加德语键逻辑开关（无 states 防重复通知）及英文/德文大小写弹窗开关
+  switches/+:
+    - name: german_keys
+    - name: en_case_tip
+      states: [ en, EN ]
+    - name: de_case_tip
+      states: [ de, DE ]
+
+  # 挂载到处理器链最前端（先于 select_character 和 ascii_composer）
+  engine/processors/@before 0: lua_processor@*german_keys
+
+  # 德语字符键插件参数
+  german_keys:
+    double_tap_interval_ms: 350   # 双击 Control 最大间隔（毫秒，可按手感调 300~450）
+    max_tap_hold_ms: 300          # 单次轻按 Control 最大按住时长（毫秒）
+    only_in_ascii_mode: true      # 仅在英文态生效，手动切回中文时不干扰 - 翻页与 [ 以词定字
+    caps_lock_post_toggle: auto   # auto（macOS=false / Windows=true）| true | false
