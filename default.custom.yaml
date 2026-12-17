@@ -28,6 +28,7 @@ patch:
     # 切换中英标点 / 简繁（兼容 macOS 与 Windows 键名）
     - { when: always, toggle: ascii_punct, accept: Control+Shift+3 }
     - { when: always, toggle: ascii_punct, accept: Control+Shift+numbersign }
+    - { when: always, toggle: traditionalization, accept: Control+comma }
     - { when: always, toggle: traditionalization, accept: Control+Shift+4 }
     - { when: always, toggle: traditionalization, accept: Control+Shift+dollar }
 

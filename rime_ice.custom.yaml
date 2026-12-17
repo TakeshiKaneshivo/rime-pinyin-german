@@ -1,7 +1,7 @@
 # ============================================================================
 # 雾凇拼音 (rime_ice) 定制补丁（macOS 鼠须管 + Windows 小狼毫 100% 共用）
-# 挂载德语字符键插件 (lua/german_keys.lua)，双端统一快速按两下 Control 切换
-# 状态弹窗统一为：中 / en / EN / de / DE
+# 挂载德语字符键与简繁状态协作插件 (lua/german_keys.lua)
+# 状态弹窗统一为：简 / 繁 / en / EN / de / DE
 #
 # 放置路径：
 #   macOS:   ~/Library/Rime/rime_ice.custom.yaml
@@ -9,16 +9,24 @@
 # ============================================================================
 
 patch:
-  # 1. 将雾凇默认 ascii_mode 的提示从 [ 中, Ａ ] 统一改为 [ 中, en ]
-  switches/@0/states: [ 中, en ]
+  # 1. 将 ascii_mode 与 traditionalization 改为无 states 逻辑开关：
+  #    - 彻底消除「中」气泡，切回中文一律显示当前「简」或「繁」
+  #    - 实现英/德文态静默切换简繁及跨应用静默同步，不弹出多余气泡
+  #    - 全部状态弹窗统一由下方 en_case_tip / de_case_tip / trad_tip 精确控制（macOS 原生 + Windows RimeStatusOSD）
+  switches/@0:
+    name: ascii_mode
+  switches/@2:
+    name: traditionalization
 
-  # 2. 追加德语键逻辑开关（无 states 防重复通知）及英文/德文大小写弹窗开关
+  # 2. 追加德语键逻辑开关（无 states 防重复通知）及英文/德文/简繁弹窗开关
   switches/+:
     - name: german_keys
     - name: en_case_tip
       states: [ en, EN ]
     - name: de_case_tip
       states: [ de, DE ]
+    - name: trad_tip
+      states: [ 简, 繁 ]
 
   # 挂载到处理器链最前端（先于 select_character 和 ascii_composer）
   engine/processors/@before 0: lua_processor@*german_keys

@@ -14,26 +14,36 @@
 --         切入德文态并按当前 CapsLock 弹出「de」或「DE」
 --       - 已处于德文态：关闭德语映射并保留英文态，按当前 CapsLock 弹出「en」或「EN」
 --   * 状态弹窗定制（只改气泡显示，不改变实际输入逻辑）：
---       - 切回中文 →「中」
---       - 中文按 CapsLock → 大写英文弹「EN」；再按 CapsLock 原生退回中文弹「中」
+--       - 切回中文 → 直接显示当前「简」或「繁」（不再显示「中」）
+--       - 中文按 CapsLock → 大写英文弹「EN」；再按 CapsLock 原生退回中文弹「简」/「繁」
 --       - 小写英文 ↔ 大写英文（按 CapsLock）→「en」↔「EN」
 --       - 小写德文 ↔ 大写德文（按 CapsLock，保持德文态）→「de」↔「DE」
+--   * 跨应用简繁同步（Control+,）：
+--       - 中文态按 Control+, → 立即切换简↔繁并弹出「繁」/「简」
+--       - 英文/德文态按 Control+, → 后台静默切换简↔繁（不弹窗），保持原语言态，
+--         再次切回中文态时自动显示当前「繁」/「简」
+--       - 跨应用/窗口自动静默保持全局简繁状态，不弹出多余提示气泡
 -- ============================================================================
 
 local kRejected = 0
 local kAccepted = 1
 local kNoop = 2
 
+local KEY_COMMA     = 0x002c -- ','
 local KEY_SHIFT_L   = 0xffe1
 local KEY_SHIFT_R   = 0xffe2
 local KEY_CONTROL_L = 0xffe3
 local KEY_CONTROL_R = 0xffe4
 local KEY_CAPS_LOCK = 0xffe5
 
-local MASK_LOCK  = 0x00000002 -- 1 << 1 (CapsLock)
-local MASK_SUPER = 0x04000000 -- 1 << 26
-local MASK_HYPER = 0x08000000 -- 1 << 27
-local MASK_META  = 0x10000000 -- 1 << 28
+local MASK_LOCK    = 0x00000002 -- 1 << 1 (CapsLock)
+local MASK_CONTROL = 0x00000004 -- 1 << 2 (Control)
+local MASK_SUPER   = 0x04000000 -- 1 << 26
+local MASK_HYPER   = 0x08000000 -- 1 << 27
+local MASK_META    = 0x10000000 -- 1 << 28
+
+-- 跨应用/会话共享简繁状态（Squirrel / WeaselServer 均为单进程共享 Lua VM）
+local global_traditional = nil
 
 -- US ANSI 四键的未按 Shift / 按下 Shift 两组 keysym 映射
 -- shifted=true 表示该 keysym 本身已隐含 Shift（即使前端剥离了 kShiftMask 也能准确识别）
@@ -118,6 +128,12 @@ local function send_windows_osd_raw(payload)
 end
 
 local function notify_windows_osd(label, env)
+    if env and env._on_windows_osd then
+        env.win_osd_visible = true
+        env.win_osd_shown_ms = now_ms(env)
+        env._on_windows_osd(label)
+        return
+    end
     if not is_windows_platform() then
         return
     end
@@ -129,10 +145,17 @@ local function notify_windows_osd(label, env)
 end
 
 local function hide_windows_osd(env)
-    if not is_windows_platform() then
+    if not env or not env.win_osd_visible then
         return
     end
-    if not env or not env.win_osd_visible then
+    if env._on_windows_osd then
+        env.win_osd_visible = false
+        if (now_ms(env) - (env.win_osd_shown_ms or 0)) <= 1000 then
+            env._on_windows_osd("__HIDE__")
+        end
+        return
+    end
+    if not is_windows_platform() then
         return
     end
     env.win_osd_visible = false
@@ -141,16 +164,40 @@ local function hide_windows_osd(env)
     end
 end
 
--- 触发一次精确的 Rime 原生状态弹窗（en / EN / de / DE）
+-- 触发一次精确的 Rime 原生状态弹窗（en / EN / de / DE / 简 / 繁）
 local function show_tip(context, opt_name, target_bool, env)
+    local prev_suppress_trad_tip = env and env.suppress_trad_tip
+    if opt_name == "trad_tip" and env then
+        env.suppress_trad_tip = true
+    end
     if context:get_option(opt_name) == target_bool then
         context:set_option(opt_name, not target_bool)
     end
     context:set_option(opt_name, target_bool)
+    if opt_name == "trad_tip" and env then
+        env.suppress_trad_tip = prev_suppress_trad_tip
+    end
     if opt_name == "en_case_tip" then
         notify_windows_osd(target_bool and "EN" or "en", env)
     elseif opt_name == "de_case_tip" then
         notify_windows_osd(target_bool and "DE" or "de", env)
+    elseif opt_name == "trad_tip" then
+        notify_windows_osd(target_bool and "繁" or "简", env)
+    end
+end
+
+-- 静默同步当前会话的 traditionalization 至跨应用全局状态（不弹窗）
+local function sync_traditional_state(context, env)
+    if global_traditional == nil then
+        return
+    end
+    if context:get_option("traditionalization") ~= global_traditional then
+        env.suppress_trad_sync = true
+        context:set_option("traditionalization", global_traditional)
+        env.suppress_trad_sync = false
+        if context:is_composing() and context.refresh_non_confirmed_composition then
+            context:refresh_non_confirmed_composition()
+        end
     end
 end
 
@@ -202,6 +249,12 @@ end
 local M = {}
 
 M._resolve_mapped_char = resolve_mapped_char
+M._reset_global_state = function()
+    global_traditional = nil
+end
+M._get_global_state = function()
+    return global_traditional
+end
 
 function M.init(env)
     local config = env.engine.schema.config
@@ -244,6 +297,8 @@ function M.init(env)
     env.pending_shift_caps_en_popup = false
     env.entered_ascii_via_caps = false
     env.suppress_ascii_osd = false
+    env.suppress_trad_sync = false
+    env.suppress_trad_tip = false
     env.win_osd_visible = false
     env.win_osd_shown_ms = 0
     env.seen_key_event = false
@@ -251,16 +306,16 @@ function M.init(env)
 
     local context = env.engine.context
     env.option_notifier = context.option_update_notifier:connect(function(ctx, name)
+        local is_startup = (not env.seen_key_event) and ((now_ms(env) - env.init_ms) < 120)
         if name == "ascii_mode" then
             local is_ascii = ctx:get_option("ascii_mode")
-            local is_startup = (not env.seen_key_event) and ((now_ms(env) - env.init_ms) < 120)
             if is_ascii and (env.pending_caps_en_popup or env.pending_shift_caps_en_popup) then
                 env.pending_caps_en_popup = false
                 env.pending_shift_caps_en_popup = false
                 show_tip(ctx, "en_case_tip", true, env)
             elseif is_ascii then
                 if not env.suppress_ascii_osd and not is_startup then
-                    notify_windows_osd("en", env)
+                    show_tip(ctx, "en_case_tip", false, env)
                 end
             elseif not is_ascii then
                 env.pending_caps_en_popup = false
@@ -270,15 +325,50 @@ function M.init(env)
                 if ctx:get_option("german_keys") then
                     ctx:set_option("german_keys", false)
                 end
+                -- 与跨应用全局简繁状态对齐后，直接弹出当前「简」或「繁」状态胶囊（替代「中」）
+                sync_traditional_state(ctx, env)
                 if not env.suppress_ascii_osd and not is_startup then
-                    notify_windows_osd("中", env)
+                    show_tip(ctx, "trad_tip", ctx:get_option("traditionalization"), env)
                 end
             end
+        elseif name == "traditionalization" then
+            if env.suppress_trad_sync or is_startup then
+                return
+            end
+            local is_trad = ctx:get_option("traditionalization")
+            global_traditional = is_trad
+            -- 仅在中文态立即弹窗；英文 (en/EN) 或德文 (de/DE) 态静默切换，待切回中文时自然显示「简」/「繁」
+            if not ctx:get_option("ascii_mode") then
+                show_tip(ctx, "trad_tip", is_trad, env)
+            end
+        elseif name == "trad_tip" then
+            if env.suppress_trad_tip or is_startup then
+                return
+            end
+            -- 兼容从 F4 方案选单手动切换「简 / 繁」：同步底层逻辑开关与跨应用全局状态
+            local is_trad = ctx:get_option("trad_tip")
+            global_traditional = is_trad
+            if ctx:get_option("traditionalization") ~= is_trad then
+                env.suppress_trad_sync = true
+                ctx:set_option("traditionalization", is_trad)
+                env.suppress_trad_sync = false
+                if ctx:is_composing() and ctx.refresh_non_confirmed_composition then
+                    ctx:refresh_non_confirmed_composition()
+                end
+            end
+            notify_windows_osd(is_trad and "繁" or "简", env)
         end
     end)
 
+    -- 初始化跨应用全局简繁状态（首次记录当前状态，后续新会话静默同步）
+    if global_traditional == nil then
+        global_traditional = context:get_option("traditionalization") or false
+    else
+        sync_traditional_state(context, env)
+    end
+
     -- 仅 Windows：一旦进入中文组词（候选窗即将弹出），立即隐藏状态胶囊防止重叠
-    if is_windows_platform() and context.update_notifier then
+    if (is_windows_platform() or env._on_windows_osd) and context.update_notifier then
         env.update_notifier = context.update_notifier:connect(function(ctx)
             if env.win_osd_visible and ctx:is_composing() then
                 hide_windows_osd(env)
@@ -298,6 +388,9 @@ function M.func(key, env)
     local context = engine.context
     local kc = key.keycode
     local is_rel = key:release()
+
+    -- 跨应用/会话静默同步简繁状态（保证切换到其他应用时首键或按 Control+, 均状态一致）
+    sync_traditional_state(context, env)
 
     -- 1. 双击 Control 检测（兼容左/右 Control，防止 Ctrl+C 等组合键与长按重复误触）
     if is_control_key(kc) then
@@ -409,10 +502,21 @@ function M.func(key, env)
     end
 
     -- 2.4 仅 Windows：中文态按下可打印输入键（如字母）的瞬间立刻隐藏状态胶囊，避免与候选窗重叠
-    if is_windows_platform() and env.win_osd_visible and (not is_rel) and (not context:get_option("ascii_mode")) then
+    if (is_windows_platform() or env._on_windows_osd) and env.win_osd_visible and (not is_rel) and (not context:get_option("ascii_mode")) then
         if kc >= 0x20 and kc <= 0x7e and not has_blocking_modifier(key) then
             hide_windows_osd(env)
         end
+    end
+
+    -- 2.45 按 Control+, 时若携带 CapsLock / NumLock 等额外锁键修饰位，规范化为纯 Control+comma 重注入，
+    --      确保 key_binder 在任意状态（含大写 EN/DE、Windows NumLock 开启等）均可精准匹配
+    if (not is_rel) and kc == KEY_COMMA and key:ctrl()
+        and (not key:alt()) and (not key:shift()) and (not has_super_or_meta(key))
+        and key.modifier ~= MASK_CONTROL and KeyEvent then
+        env.reinjecting = true
+        local handled = engine:process_key(KeyEvent(KEY_COMMA, MASK_CONTROL))
+        env.reinjecting = false
+        return handled and kAccepted or kRejected
     end
 
     -- 2.5 从大写 EN/DE 按 Shift 切回中文后，若键盘 Caps Lock 灯仍亮着，剥离 Lock 标志并重注入，让中文拼音正常可用
@@ -477,6 +581,8 @@ function M.fini(env)
     env.pending_shift_caps_en_popup = false
     env.entered_ascii_via_caps = false
     env.suppress_ascii_osd = false
+    env.suppress_trad_sync = false
+    env.suppress_trad_tip = false
     env.win_osd_visible = false
     env.win_osd_shown_ms = 0
     env.seen_key_event = false
