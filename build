@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -uo pipefail
 
 # ============================================================================
-# Rime Cross-Platform Sync & Deploy Script (macOS Squirrel / Windows Weasel)
-# Usage:
-#   ./build macos            # Sync & deploy to macOS Squirrel
-#   ./build window[s]        # Sync & deploy to Windows Weasel (via Git Bash)
-#   ./build                  # Auto-detect current OS
-#   ./build macos --dry-run  # Preview files without writing
+# Rime Cross-Platform Sync & Deploy Script
+# 支持：
+#   - macOS 鼠须管 (Squirrel)
+#   - macOS 小企鹅 (Fcitx5-macOS + fcitx5-rime + 9 套液态玻璃皮肤)
+#   - Windows 小狼毫 (Weasel, via Git Bash -> build.cmd)
+#
+# 用法：
+#   ./build                    # 自动识别系统；macOS 下自动检测并同步所有已安装前端
+#   ./build macos              # macOS 下自动检测 Squirrel / Fcitx5，有哪个同步哪个，都有都同步
+#   ./build squirrel           # 仅同步 macOS 鼠须管
+#   ./build fcitx5             # 仅同步 macOS Fcitx5（自动装 rime 插件 + 皮肤 + 雾凇 + 德文插件）
+#   ./build window[s]          # 同步 Windows 小狼毫（Git Bash）
+#   ./build --dry-run          # 仅预览检测结果与待同步项，不写入磁盘
+#
+# 可选环境变量：
+#   GITHUB_PROXY=https://ghfast.top/   # 为首次下载 fcitx5-rime 插件设置 GitHub 加速前缀
 # ============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,164 +25,1028 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DRY_RUN=0
 TARGET=""
 
+# 汇总报告状态记录（兼容 macOS 自带 Bash 3.2，仅用普通索引数组）
+REPORT_GROUP=()
+REPORT_STEP=()
+REPORT_STATUS=()
+REPORT_DETAIL=()
+PASS_COUNT=0
+FAIL_COUNT=0
+WARN_COUNT=0
+SKIP_COUNT=0
+
+# 双端共用 Rime 配置文件与目录（不包含各前端专属皮肤）
+COMMON_RIME_FILES=(
+  "default.yaml"
+  "default.custom.yaml"
+  "rime_ice.schema.yaml"
+  "rime_ice.dict.yaml"
+  "rime_ice.custom.yaml"
+  "melt_eng.schema.yaml"
+  "melt_eng.dict.yaml"
+  "radical_pinyin.schema.yaml"
+  "radical_pinyin.dict.yaml"
+  "custom_phrase.txt"
+  "symbols_v.yaml"
+  "symbols_caps_v.yaml"
+)
+
+COMMON_RIME_DIRS=(
+  "cn_dicts"
+  "en_dicts"
+  "lua"
+  "opencc"
+)
+
 usage() {
   cat <<'EOF'
-Rime 配置一键同步与部署脚本（支持 macOS 鼠须管 / Windows 小狼毫）
+Rime 配置一键同步与部署脚本（macOS 鼠须管 + macOS Fcitx5-Rime + Windows 小狼毫）
 
 用法：
-  ./build [macos|window|windows] [--dry-run]
+  ./build [macos|squirrel|fcitx5|window|windows] [--dry-run]
 
 示例：
-  ./build                  自动识别当前系统并同步部署
-  ./build macos            检查本机鼠须管 (Squirrel)，同步配置并重新部署
-  ./build window           在 Windows (Git Bash) 下检查小狼毫并同步部署
-  ./build macos --dry-run  仅预览将同步的文件，不写入磁盘
+  ./build                   自动识别系统；macOS 下自动同步所有已安装的鼠须管 / Fcitx5
+  ./build macos             同上，检测并同步本机已安装的鼠须管和/或 Fcitx5
+  ./build squirrel          仅同步 macOS 鼠须管 (Squirrel)
+  ./build fcitx5            仅同步 macOS 小企鹅 (Fcitx5-macOS + fcitx5-rime + 液态玻璃皮肤)
+  ./build window            在 Windows (Git Bash) 下同步小狼毫
+  ./build --dry-run         仅预览检测结果与待执行步骤，不写入磁盘、不下载插件
+
+环境变量：
+  GITHUB_PROXY=<prefix>     下载 fcitx5-rime 插件时的 GitHub 代理前缀（例如 https://ghfast.top/）
 
 提示：Windows CMD / PowerShell 请直接执行 .\build window 或 .\build windows（自动调用 build.cmd）
 EOF
 }
 
-for arg in "$@"; do
-  case "$arg" in
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    --dry-run|-n)
-      DRY_RUN=1
-      ;;
-    macos|mac|darwin|squirrel)
-      TARGET="macos"
-      ;;
-    window|windows|win|weasel)
-      TARGET="windows"
-      ;;
-    *)
-      echo "[错误] 未知参数：$arg" >&2
-      usage
-      exit 1
-      ;;
+record_step() {
+  local group="$1"
+  local step="$2"
+  local status="$3"
+  local detail="$4"
+
+  REPORT_GROUP+=("$group")
+  REPORT_STEP+=("$step")
+  REPORT_STATUS+=("$status")
+  REPORT_DETAIL+=("$detail")
+
+  case "$status" in
+    ok)   PASS_COUNT=$((PASS_COUNT + 1)) ;;
+    fail) FAIL_COUNT=$((FAIL_COUNT + 1)) ;;
+    warn) WARN_COUNT=$((WARN_COUNT + 1)) ;;
+    skip) SKIP_COUNT=$((SKIP_COUNT + 1)) ;;
   esac
-done
+}
 
-UNAME_S="$(uname -s)"
-if [ -z "$TARGET" ]; then
-  case "$UNAME_S" in
-    Darwin) TARGET="macos" ;;
-    MINGW*|MSYS*|CYGWIN*) TARGET="windows" ;;
-    *)
-      echo "[错误] 无法自动识别当前系统 ($UNAME_S)，请显式指定 macos 或 windows。" >&2
-      exit 1
-      ;;
-  esac
-fi
-
-sync_macos() {
-  if [ "$UNAME_S" != "Darwin" ]; then
-    echo "[错误] 当前系统不是 macOS ($UNAME_S)，无法部署到 macOS 鼠须管。" >&2
-    exit 1
+print_summary() {
+  local total="${#REPORT_GROUP[@]}"
+  if [ "$total" -eq 0 ]; then
+    return
   fi
 
-  local squirrel_app=""
-  if [ -d "/Library/Input Methods/Squirrel.app" ]; then
-    squirrel_app="/Library/Input Methods/Squirrel.app"
-  elif [ -d "$HOME/Library/Input Methods/Squirrel.app" ]; then
-    squirrel_app="$HOME/Library/Input Methods/Squirrel.app"
-  fi
-
-  if [ -z "$squirrel_app" ]; then
-    echo "[未检测到鼠须管] 未找到 Squirrel.app（已检查 /Library/Input Methods/ 与 ~/Library/Input Methods/）。" >&2
-    echo "请先安装鼠须管：https://rime.im  或执行：brew install --cask squirrel" >&2
-    exit 1
-  fi
-
-  local version="unknown"
-  if command -v defaults >/dev/null 2>&1; then
-    version="$(defaults read "$squirrel_app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || defaults read "$squirrel_app/Contents/Info.plist" CFBundleVersion 2>/dev/null || echo unknown)"
-  fi
-
-  local target_dir="$HOME/Library/Rime"
-  echo "[检测成功] 已找到鼠须管 Squirrel ($version)：$squirrel_app"
-  echo "[源目录]   $SCRIPT_DIR"
-  echo "[目标目录] $target_dir"
-
-  local files=(
-    "default.yaml"
-    "default.custom.yaml"
-    "rime_ice.schema.yaml"
-    "rime_ice.dict.yaml"
-    "rime_ice.custom.yaml"
-    "melt_eng.schema.yaml"
-    "melt_eng.dict.yaml"
-    "radical_pinyin.schema.yaml"
-    "radical_pinyin.dict.yaml"
-    "custom_phrase.txt"
-    "symbols_v.yaml"
-    "symbols_caps_v.yaml"
-    "squirrel.custom.yaml"
-  )
-  local dirs=(
-    "cn_dicts"
-    "en_dicts"
-    "lua"
-    "opencc"
-  )
-
+  echo ""
+  echo "============================================================"
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo ""
-    echo "[Dry Run] 以下文件与目录将被同步到 $target_dir（不改动 user.yaml / installation.yaml / *.userdb）："
-    for f in "${files[@]}"; do
-      [ -f "$SCRIPT_DIR/$f" ] && echo "  FILE  $f"
-    done
-    for d in "${dirs[@]}"; do
-      [ -d "$SCRIPT_DIR/$d" ] && echo "  DIR   $d/"
-    done
-    echo "[Dry Run] 随后将执行 rime_deployer --build 与 Squirrel --reload。"
-    exit 0
+    echo "macOS Rime 同步预览报告 (Dry Run - 未写入磁盘)"
+  else
+    echo "macOS Rime 同步汇总报告"
+  fi
+  echo "============================================================"
+
+  local last_group=""
+  local i=0
+  while [ "$i" -lt "$total" ]; do
+    local grp="${REPORT_GROUP[$i]}"
+    local stp="${REPORT_STEP[$i]}"
+    local sts="${REPORT_STATUS[$i]}"
+    local dtl="${REPORT_DETAIL[$i]}"
+
+    if [ "$grp" != "$last_group" ]; then
+      [ -n "$last_group" ] && echo ""
+      echo "  [$grp]"
+      last_group="$grp"
+    fi
+
+    local tag=""
+    case "$sts" in
+      ok)   tag="✔ 成功" ;;
+      fail) tag="✘ 失败" ;;
+      warn) tag="⚠ 警告" ;;
+      skip) tag="↷ 跳过" ;;
+      *)    tag="• $sts" ;;
+    esac
+
+    printf "    %s  %-22s  %s\n" "$tag" "$stp" "$dtl"
+    i=$((i + 1))
+  done
+
+  echo "------------------------------------------------------------"
+  echo "  总计：${PASS_COUNT} 成功 / ${FAIL_COUNT} 失败 / ${WARN_COUNT} 警告 / ${SKIP_COUNT} 跳过"
+  echo "============================================================"
+}
+
+find_squirrel_app() {
+  if [ -d "/Library/Input Methods/Squirrel.app" ]; then
+    echo "/Library/Input Methods/Squirrel.app"
+  elif [ -d "$HOME/Library/Input Methods/Squirrel.app" ]; then
+    echo "$HOME/Library/Input Methods/Squirrel.app"
+  fi
+}
+
+find_fcitx5_app() {
+  if [ -d "/Library/Input Methods/Fcitx5.app" ]; then
+    echo "/Library/Input Methods/Fcitx5.app"
+  elif [ -d "$HOME/Library/Input Methods/Fcitx5.app" ]; then
+    echo "$HOME/Library/Input Methods/Fcitx5.app"
+  fi
+}
+
+read_app_version() {
+  local app_path="$1"
+  if command -v defaults >/dev/null 2>&1; then
+    defaults read "$app_path/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null \
+      || defaults read "$app_path/Contents/Info.plist" CFBundleVersion 2>/dev/null \
+      || echo "unknown"
+  else
+    echo "unknown"
+  fi
+}
+
+sync_rime_payload() {
+  local target_dir="$1"
+  shift
+  local extra_files=()
+  if [ "$#" -gt 0 ]; then
+    extra_files=("$@")
   fi
 
-  mkdir -p "$target_dir"
+  mkdir -p "$target_dir" || return 1
 
   local copied_files=0
-  for f in "${files[@]}"; do
+  local f=""
+  for f in "${COMMON_RIME_FILES[@]}"; do
     if [ -f "$SCRIPT_DIR/$f" ]; then
-      cp -f "$SCRIPT_DIR/$f" "$target_dir/$f"
+      cp -f "$SCRIPT_DIR/$f" "$target_dir/$f" || return 1
       copied_files=$((copied_files + 1))
     fi
   done
 
+  if [ "${#extra_files[@]}" -gt 0 ]; then
+    for f in "${extra_files[@]}"; do
+      if [ -n "$f" ] && [ -f "$SCRIPT_DIR/$f" ]; then
+        cp -f "$SCRIPT_DIR/$f" "$target_dir/$f" || return 1
+        copied_files=$((copied_files + 1))
+      fi
+    done
+  fi
+
   local copied_dirs=0
-  for d in "${dirs[@]}"; do
+  local d=""
+  for d in "${COMMON_RIME_DIRS[@]}"; do
     if [ -d "$SCRIPT_DIR/$d" ]; then
-      mkdir -p "$target_dir/$d"
+      mkdir -p "$target_dir/$d" || return 1
       if command -v rsync >/dev/null 2>&1; then
-        rsync -a --delete --exclude '.DS_Store' "$SCRIPT_DIR/$d/" "$target_dir/$d/"
+        rsync -a --delete --exclude '.DS_Store' "$SCRIPT_DIR/$d/" "$target_dir/$d/" || return 1
       else
-        rm -rf "$target_dir/$d"
-        cp -R "$SCRIPT_DIR/$d" "$target_dir/$d"
+        rm -rf "$target_dir/$d" || return 1
+        cp -R "$SCRIPT_DIR/$d" "$target_dir/$d" || return 1
       fi
       copied_dirs=$((copied_dirs + 1))
     fi
   done
 
-  echo "[同步完成] 已同步 ${copied_files} 个配置文件与 ${copied_dirs} 个资源目录（已保留本机词频与 user.yaml）。"
+  echo "${copied_files}:${copied_dirs}"
+  return 0
+}
+
+# ============================================================================
+# 1. macOS 鼠须管 (Squirrel) 同步
+# ============================================================================
+sync_macos_squirrel() {
+  local squirrel_app="$1"
+  local group="鼠须管 Squirrel"
+  local version
+  version="$(read_app_version "$squirrel_app")"
+  local target_dir="$HOME/Library/Rime"
+
+  echo ""
+  echo ">>> [$group] 检测到版本 $version：$squirrel_app"
+  echo "    目标目录：$target_dir"
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "    [Dry Run] 将同步 ${#COMMON_RIME_FILES[@]} 个共用配置 + squirrel.custom.yaml + ${#COMMON_RIME_DIRS[@]} 个目录（保留 *.userdb / user.yaml）"
+    echo "    [Dry Run] 将运行 rime_deployer --build 与 Squirrel --reload"
+    record_step "$group" "配置与皮肤同步" "skip" "[Dry Run] 目标 $target_dir"
+    record_step "$group" "方案编译与重载" "skip" "[Dry Run] rime_deployer + Squirrel --reload"
+    return 0
+  fi
+
+  local sync_counts=""
+  if sync_counts="$(sync_rime_payload "$target_dir" "squirrel.custom.yaml")"; then
+    local cf="${sync_counts%%:*}"
+    local cd="${sync_counts##*:}"
+    echo "    [同步完成] 已同步 ${cf} 个配置文件（含 squirrel.custom.yaml）与 ${cd} 个资源目录。"
+    record_step "$group" "配置与皮肤同步" "ok" "已同步 ${cf} 文件 + ${cd} 目录 → $target_dir（已保留词频）"
+  else
+    echo "    [错误] 同步文件到 $target_dir 失败。" >&2
+    record_step "$group" "配置与皮肤同步" "fail" "复制文件到 $target_dir 失败"
+    return 1
+  fi
 
   local deployer="$squirrel_app/Contents/MacOS/rime_deployer"
   local squirrel_bin="$squirrel_app/Contents/MacOS/Squirrel"
   local shared_dir="$squirrel_app/Contents/SharedSupport"
 
   if [ -x "$deployer" ]; then
-    echo "[正在编译] 运行 rime_deployer --build ..."
-    "$deployer" --build "$target_dir" "$shared_dir"
-  fi
-  if [ -x "$squirrel_bin" ]; then
-    echo "[正在重载] 通知鼠须管重新加载配置 ..."
-    "$squirrel_bin" --reload
+    echo "    [正在编译] 运行 rime_deployer --build ..."
+    if "$deployer" --build "$target_dir" "$shared_dir"; then
+      record_step "$group" "Rime 方案编译" "ok" "rime_deployer --build 完成"
+    else
+      echo "    [错误] rime_deployer --build 执行失败。" >&2
+      record_step "$group" "Rime 方案编译" "fail" "rime_deployer --build 返回非零"
+    fi
+  else
+    record_step "$group" "Rime 方案编译" "warn" "未找到可执行 rime_deployer，请手动点「重新部署」"
   fi
 
-  echo "[全部完成] macOS 鼠须管配置已同步并生效。"
+  if [ -x "$squirrel_bin" ]; then
+    echo "    [正在重载] 通知鼠须管重新加载配置 ..."
+    if "$squirrel_bin" --reload; then
+      record_step "$group" "鼠须管热重载" "ok" "Squirrel --reload 完成"
+    else
+      echo "    [警告] Squirrel --reload 返回非零，请在菜单栏手动点「重新部署」。" >&2
+      record_step "$group" "鼠须管热重载" "warn" "Squirrel --reload 失败，请手动点菜单栏「重新部署」"
+    fi
+  else
+    record_step "$group" "鼠须管热重载" "warn" "未找到 Squirrel 可执行文件"
+  fi
 }
 
+# ============================================================================
+# 2. macOS 小企鹅 (Fcitx5-macOS + fcitx5-rime + 9 套液态玻璃皮肤) 同步
+# ============================================================================
+install_fcitx5_rime_plugin() {
+  local fcitx_ver="$1"
+  local arch
+  arch="$(uname -m)"
+  if [ "$arch" != "arm64" ] && [ "$arch" != "x86_64" ]; then
+    echo "不支持的架构：$arch"
+    return 1
+  fi
+
+  local plugin_root="$HOME/Library/fcitx5"
+  local tmp_dir
+  tmp_dir="$(mktemp -d /tmp/fcitx5-rime-install.XXXXXX)" || return 1
+
+  local proxy="${GITHUB_PROXY:-}"
+  if [ -n "$proxy" ] && [ "${proxy%/}" = "$proxy" ]; then
+    proxy="${proxy}/"
+  fi
+
+  local tags=()
+  if [ -n "$fcitx_ver" ] && [ "$fcitx_ver" != "unknown" ]; then
+    tags+=("macos-${fcitx_ver}")
+  fi
+  tags+=("macos-latest")
+
+  local chosen_tag=""
+  local base_url=""
+  local t=""
+  for t in "${tags[@]}"; do
+    base_url="${proxy}https://github.com/fcitx-contrib/fcitx5-plugins/releases/download/${t}"
+    echo "    [下载插件] 尝试拉取 ${t}/rime-${arch}.tar.bz2 + rime-any.tar.bz2 ..." >&2
+    if curl -fsSL --connect-timeout 15 --max-time 120 -o "$tmp_dir/rime-arch.tar.bz2" "${base_url}/rime-${arch}.tar.bz2" \
+      && curl -fsSL --connect-timeout 15 --max-time 120 -o "$tmp_dir/rime-any.tar.bz2" "${base_url}/rime-any.tar.bz2"; then
+      chosen_tag="$t"
+      # meta-${arch}.json 为可选元数据，用于填充插件管理器 version / data_version
+      curl -fsSL --connect-timeout 10 --max-time 30 -o "$tmp_dir/meta.json" "${base_url}/meta-${arch}.json" 2>/dev/null || true
+      break
+    fi
+  done
+
+  if [ -z "$chosen_tag" ] || [ ! -s "$tmp_dir/rime-arch.tar.bz2" ] || [ ! -s "$tmp_dir/rime-any.tar.bz2" ]; then
+    rm -rf "$tmp_dir"
+    echo "从 GitHub 下载 rime-${arch}.tar.bz2 / rime-any.tar.bz2 失败（可设置 GITHUB_PROXY 或在 Fcitx5 插件管理器中手动安装 Rime）"
+    return 1
+  fi
+
+  mkdir -p "$plugin_root/plugin" || { rm -rf "$tmp_dir"; return 1; }
+
+  # 记录解压文件列表，写入标准 plugin/rime.json 供 Fcitx5 插件管理器识别
+  tar -tjf "$tmp_dir/rime-arch.tar.bz2" > "$tmp_dir/files.txt" 2>/dev/null || true
+  tar -tjf "$tmp_dir/rime-any.tar.bz2" >> "$tmp_dir/files.txt" 2>/dev/null || true
+
+  if ! tar -xjf "$tmp_dir/rime-arch.tar.bz2" -C "$plugin_root" \
+    || ! tar -xjf "$tmp_dir/rime-any.tar.bz2" -C "$plugin_root"; then
+    rm -rf "$tmp_dir"
+    echo "解压 rime 插件包到 $plugin_root 失败"
+    return 1
+  fi
+
+  if [ ! -f "$plugin_root/lib/fcitx5/librime.so" ]; then
+    rm -rf "$tmp_dir"
+    echo "解压完成但未找到 $plugin_root/lib/fcitx5/librime.so"
+    return 1
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$tmp_dir/files.txt" "$tmp_dir/meta.json" "$plugin_root/plugin/rime.json" <<'PYEOF'
+import json, os, sys
+
+files_txt, meta_json, out_json = sys.argv[1], sys.argv[2], sys.argv[3]
+files = []
+if os.path.isfile(files_txt):
+    seen = set()
+    with open(files_txt, "r", encoding="utf-8", errors="ignore") as f:
+        for line in f:
+            p = line.strip().lstrip("./")
+            if not p or p.endswith("/") or p == "plugin/rime.json" or p in seen:
+                continue
+            seen.add(p)
+            files.append(p)
+files.sort()
+
+version = ""
+data_version = ""
+if os.path.isfile(meta_json):
+    try:
+        with open(meta_json, "r", encoding="utf-8") as f:
+            meta = json.load(f)
+        entries = meta.get("plugins", meta) if isinstance(meta, dict) else meta
+        if isinstance(entries, list):
+            for item in entries:
+                if isinstance(item, dict) and item.get("name") == "rime":
+                    version = item.get("sha256") or item.get("version") or ""
+                    data_version = item.get("data_sha256") or item.get("data_version") or ""
+                    break
+    except Exception:
+        pass
+
+payload = {
+    "files": files,
+    "data_version": data_version,
+    "version": version,
+    "input_methods": ["rime"],
+}
+with open(out_json, "w", encoding="utf-8") as f:
+    json.dump(payload, f)
+PYEOF
+  fi
+
+  rm -rf "$tmp_dir"
+  echo "${chosen_tag} (${arch})"
+  return 0
+}
+
+update_fcitx5_profile() {
+  local profile_path="$HOME/.config/fcitx5/profile"
+  mkdir -p "$(dirname "$profile_path")" || return 1
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "缺少 python3，无法自动更新 $profile_path"
+    return 1
+  fi
+
+  python3 - "$profile_path" <<'PYEOF'
+import os, re, shutil, sys
+
+path = sys.argv[1]
+if not os.path.isfile(path):
+    content = (
+        "[Groups/0]\n"
+        "# Group Name\n"
+        "Name=Default\n"
+        "# Layout\n"
+        "Default Layout=us\n"
+        "# Default Input Method\n"
+        "DefaultIM=rime\n\n"
+        "[Groups/0/Items/0]\n"
+        "# Name\n"
+        "Name=keyboard-us\n"
+        "# Layout\n"
+        "Layout=\n\n"
+        "[Groups/0/Items/1]\n"
+        "# Name\n"
+        "Name=rime\n"
+        "# Layout\n"
+        "Layout=\n\n"
+        "[GroupOrder]\n"
+        "0=Default\n"
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    print("已新建 profile 并设 DefaultIM=rime")
+    sys.exit(0)
+
+with open(path, "r", encoding="utf-8") as f:
+    lines = f.read().splitlines()
+
+# 解析 Groups/0 中已有的 Items 列表与 DefaultIM
+has_rime = False
+max_idx = -1
+current_section = ""
+default_im_line = -1
+group_order_line = -1
+
+for idx, line in enumerate(lines):
+    s = line.strip()
+    if s.startswith("[") and s.endswith("]"):
+        current_section = s[1:-1]
+        m = re.match(r"^Groups/0/Items/(\d+)$", current_section)
+        if m:
+            num = int(m.group(1))
+            if num > max_idx:
+                max_idx = num
+        if current_section == "GroupOrder" and group_order_line == -1:
+            group_order_line = idx
+    elif current_section == "Groups/0" and s.startswith("DefaultIM="):
+        default_im_line = idx
+    elif re.match(r"^Groups/0/Items/\d+$", current_section) and s == "Name=rime":
+        has_rime = True
+
+changed = False
+if default_im_line != -1:
+    if lines[default_im_line].strip() != "DefaultIM=rime":
+        lines[default_im_line] = "DefaultIM=rime"
+        changed = True
+else:
+    # 插入到 [Groups/0] 段落末尾或开头附近
+    for idx, line in enumerate(lines):
+        if line.strip() == "[Groups/0]":
+            lines.insert(idx + 1, "DefaultIM=rime")
+            changed = True
+            if group_order_line != -1 and group_order_line > idx:
+                group_order_line += 1
+            break
+
+if not has_rime:
+    next_idx = max_idx + 1
+    new_block = [
+        "",
+        f"[Groups/0/Items/{next_idx}]",
+        "# Name",
+        "Name=rime",
+        "# Layout",
+        "Layout=",
+    ]
+    if group_order_line != -1:
+        # 插在 [GroupOrder] 之前，保留原有 pinyin 等所有项
+        insert_at = group_order_line
+        while insert_at > 0 and lines[insert_at - 1].strip() == "":
+            insert_at -= 1
+        lines[insert_at:insert_at] = new_block + [""]
+    else:
+        lines.extend(new_block)
+    changed = True
+
+if changed:
+    shutil.copy2(path, path + ".bak")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines).rstrip() + "\n")
+    if has_rime:
+        print("已将 DefaultIM 设为 rime（保留原有 pinyin，原文件备份为 profile.bak）")
+    else:
+        print("已追加 rime 并设 DefaultIM=rime（保留原有 pinyin，原文件备份为 profile.bak）")
+else:
+    print("profile 已包含 rime 且默认即 rime（无需修改）")
+PYEOF
+}
+
+stop_fcitx5_gracefully() {
+  if ! pgrep -x Fcitx5 >/dev/null 2>&1; then
+    return 0
+  fi
+  local old_pid
+  old_pid="$(pgrep -x Fcitx5 | head -n 1)"
+  killall -TERM Fcitx5 2>/dev/null || true
+  local tries=0
+  while [ "$tries" -lt 20 ]; do
+    if ! kill -0 "$old_pid" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.15
+    tries=$((tries + 1))
+  done
+  return 0
+}
+
+wait_fcitx5_socket() {
+  local sock="/tmp/fcitx5.sock"
+  local tries=0
+  while [ "$tries" -lt 35 ]; do
+    if [ -S "$sock" ] && pgrep -x Fcitx5 >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.2
+    tries=$((tries + 1))
+  done
+  return 1
+}
+
+sync_macos_fcitx5() {
+  local fcitx_app="$1"
+  local group="小企鹅 Fcitx5-macOS"
+  local version
+  version="$(read_app_version "$fcitx_app")"
+  local arch
+  arch="$(uname -m)"
+
+  local rime_target="$HOME/.local/share/fcitx5/rime"
+  local theme_target="$HOME/.local/share/fcitx5/theme"
+  local conf_target="$HOME/.config/fcitx5/conf"
+  local plugin_so="$HOME/Library/fcitx5/lib/fcitx5/librime.so"
+  local plugin_json="$HOME/Library/fcitx5/plugin/rime.json"
+  local fcitx5_curl="$fcitx_app/Contents/bin/fcitx5-curl"
+
+  local rime_plugin_ready=0
+  local needs_restart=0
+
+  echo ""
+  echo ">>> [$group] 检测到版本 $version ($arch)：$fcitx_app"
+  echo "    Rime 数据目录：$rime_target"
+  echo "    皮肤主题目录：$theme_target"
+
+  # --------------------------------------------------------------------------
+  # 步骤 1：检查 / 自动安装 fcitx5-rime 插件
+  # --------------------------------------------------------------------------
+  if [ -f "$plugin_so" ] && [ -f "$plugin_json" ]; then
+    rime_plugin_ready=1
+    echo "    [插件检测] 已安装 fcitx5-rime ($plugin_so)，跳过下载。"
+    record_step "$group" "fcitx5-rime 插件" "skip" "已安装 librime.so，跳过重复下载"
+  elif [ "$DRY_RUN" -eq 1 ]; then
+    echo "    [Dry Run] 未检测到 librime.so，将从 GitHub 下载 macos-${version} (回退 macos-latest) 的 rime-${arch}.tar.bz2 + rime-any.tar.bz2 并安装到 ~/Library/fcitx5"
+    record_step "$group" "fcitx5-rime 插件" "skip" "[Dry Run] 将下载安装 rime-${arch}.tar.bz2 + rime-any.tar.bz2"
+  else
+    local install_msg=""
+    if install_msg="$(install_fcitx5_rime_plugin "$version")"; then
+      rime_plugin_ready=1
+      needs_restart=1
+      echo "    [插件安装] fcitx5-rime 安装成功：$install_msg"
+      record_step "$group" "fcitx5-rime 插件" "ok" "已自动下载并安装 $install_msg → ~/Library/fcitx5"
+    else
+      echo "    [错误] fcitx5-rime 插件安装失败：$install_msg" >&2
+      record_step "$group" "fcitx5-rime 插件" "fail" "$install_msg"
+    fi
+  fi
+
+  # --------------------------------------------------------------------------
+  # 步骤 2：同步雾凇词库 + 德文字符插件到 ~/.local/share/fcitx5/rime/
+  # --------------------------------------------------------------------------
+  if [ -L "$rime_target" ] && command -v python3 >/dev/null 2>&1; then
+    local real_fcitx_rime real_squirrel_rime
+    real_fcitx_rime="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$rime_target")"
+    real_squirrel_rime="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$HOME/Library/Rime")"
+    if [ "$real_fcitx_rime" = "$real_squirrel_rime" ]; then
+      echo "    [安全拦截] $rime_target 是指向 $HOME/Library/Rime 的软链接，禁止共用（会损坏 LevelDB 词库）。" >&2
+      record_step "$group" "雾凇与德文插件同步" "fail" "检测到软链接指向 ~/Library/Rime，已拦截（防 LevelDB 损坏）"
+      return 1
+    fi
+  fi
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "    [Dry Run] 将同步 ${#COMMON_RIME_FILES[@]} 个共用配置 + ${#COMMON_RIME_DIRS[@]} 个目录 → $rime_target（不含 squirrel/weasel 皮肤，保留 *.userdb）"
+    record_step "$group" "雾凇与德文插件同步" "skip" "[Dry Run] 目标 $rime_target"
+  else
+    local sync_counts=""
+    if sync_counts="$(sync_rime_payload "$rime_target")"; then
+      local cf="${sync_counts%%:*}"
+      local cd="${sync_counts##*:}"
+      echo "    [同步完成] 已同步 ${cf} 个 Rime 配置文件与 ${cd} 个资源目录到 $rime_target。"
+      record_step "$group" "雾凇与德文插件同步" "ok" "已同步 ${cf} 文件 + ${cd} 目录 → $rime_target（已保留词频）"
+    else
+      echo "    [错误] 同步 Rime 配置到 $rime_target 失败。" >&2
+      record_step "$group" "雾凇与德文插件同步" "fail" "复制文件到 $rime_target 失败"
+    fi
+  fi
+
+  # --------------------------------------------------------------------------
+  # 步骤 3：同步 9 套液态玻璃皮肤（theme/*.conf）并切换默认 webpanel.conf
+  # --------------------------------------------------------------------------
+  local src_theme_dir="$SCRIPT_DIR/fcitx5_macos/theme"
+  local src_webpanel="$SCRIPT_DIR/fcitx5_macos/webpanel.conf"
+
+  if [ ! -d "$src_theme_dir" ] || [ ! -f "$src_webpanel" ]; then
+    echo "    [错误] 仓库缺少 fcitx5_macos/theme 或 fcitx5_macos/webpanel.conf。" >&2
+    record_step "$group" "液态玻璃皮肤同步" "fail" "仓库缺少 fcitx5_macos 皮肤资源"
+  elif [ "$DRY_RUN" -eq 1 ]; then
+    local theme_count
+    theme_count="$(ls -1 "$src_theme_dir"/liquid_glass_*.conf 2>/dev/null | wc -l | tr -d ' ')"
+    echo "    [Dry Run] 将同步 ${theme_count} 套液态玻璃主题 → $theme_target（保留已有第三方主题）"
+    echo "    [Dry Run] 将备份现有 webpanel.conf 并应用默认皮肤 liquid_glass_default → $conf_target/webpanel.conf"
+    record_step "$group" "液态玻璃皮肤同步" "skip" "[Dry Run] ${theme_count} 套主题 + 切换默认 liquid_glass_default"
+  else
+    if mkdir -p "$theme_target" "$conf_target"; then
+      local copied_themes=0
+      local tf=""
+      for tf in "$src_theme_dir"/liquid_glass_*.conf; do
+        [ -f "$tf" ] || continue
+        if cp -f "$tf" "$theme_target/$(basename "$tf")"; then
+          copied_themes=$((copied_themes + 1))
+        fi
+      done
+      if [ "$copied_themes" -gt 0 ]; then
+        echo "    [皮肤同步] 已同步 ${copied_themes} 套液态玻璃主题到 $theme_target。"
+        record_step "$group" "9 套液态玻璃主题" "ok" "已同步 ${copied_themes} 套主题 → $theme_target（保留其他主题）"
+      else
+        record_step "$group" "9 套液态玻璃主题" "fail" "未能复制任何 liquid_glass_*.conf"
+      fi
+    else
+      record_step "$group" "9 套液态玻璃主题" "fail" "创建 $theme_target / $conf_target 失败"
+    fi
+  fi
+
+  # --------------------------------------------------------------------------
+  # 步骤 4 & 5：安全更新 webpanel.conf 与 profile（先停 Fcitx5 防退出回写覆盖）
+  # --------------------------------------------------------------------------
+  local src_config="$SCRIPT_DIR/fcitx5_macos/config"
+  local src_rime_conf="$SCRIPT_DIR/fcitx5_macos/conf/rime.conf"
+  local dest_config="$HOME/.config/fcitx5/config"
+  local dest_rime_conf="$conf_target/rime.conf"
+  local fcitx5_remote="$fcitx_app/Contents/bin/fcitx5-remote"
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "    [Dry Run] 将同步 Fcitx5 全局配置（清空 AltTriggerKeys=Shift_L 冲突、关闭 ShowInputMethodInformation）→ $dest_config"
+    echo "    [Dry Run] 将同步 Fcitx5-Rime 附加组件配置 → $dest_rime_conf"
+    echo "    [Dry Run] 将更新 ~/.config/fcitx5/profile：保留现有 pinyin 并追加 rime、设 DefaultIM=rime"
+    echo "    [Dry Run] 将编译并打包可双击启动的 macOS 状态胶囊 → ~/Applications/RimeStatusOSD.app (LaunchAgent)"
+    echo "    [Dry Run] 将触发 Fcitx5 重载、切换当前输入法为 rime 并执行 fcitx5-curl /config/addon/rime/deploy 部署"
+    record_step "$group" "全局快捷键与 Rime 配置" "skip" "[Dry Run] 清空 AltTriggerKeys + 关闭原生错乱弹窗 + rime.conf"
+    record_step "$group" "默认皮肤与输入法注册" "skip" "[Dry Run] 切 liquid_glass_default + profile 设 DefaultIM=rime"
+    record_step "$group" "macOS 状态胶囊 OSD" "skip" "[Dry Run] 打包 ~/Applications/RimeStatusOSD.app + LaunchAgent"
+    record_step "$group" "Rime 自动部署" "skip" "[Dry Run] fcitx5-curl /config/addon/rime/deploy"
+    return 0
+  fi
+
+  local need_config_update=0
+  if [ -f "$src_config" ]; then
+    if [ ! -f "$dest_config" ] || ! cmp -s "$src_config" "$dest_config"; then
+      need_config_update=1
+      needs_restart=1
+    fi
+  fi
+
+  local need_rime_conf_update=0
+  if [ -f "$src_rime_conf" ]; then
+    if [ ! -f "$dest_rime_conf" ] || ! cmp -s "$src_rime_conf" "$dest_rime_conf"; then
+      need_rime_conf_update=1
+      needs_restart=1
+    fi
+  fi
+
+  local need_webpanel_update=0
+  local dest_webpanel="$conf_target/webpanel.conf"
+  if [ -f "$src_webpanel" ]; then
+    if [ ! -f "$dest_webpanel" ] || ! cmp -s "$src_webpanel" "$dest_webpanel"; then
+      need_webpanel_update=1
+      needs_restart=1
+    fi
+  fi
+
+  local need_profile_update=0
+  if [ ! -f "$HOME/.config/fcitx5/profile" ] \
+    || ! grep -q '^Name=rime$' "$HOME/.config/fcitx5/profile" 2>/dev/null \
+    || ! grep -q '^DefaultIM=rime$' "$HOME/.config/fcitx5/profile" 2>/dev/null; then
+    need_profile_update=1
+    needs_restart=1
+  fi
+
+  local was_running=0
+  if pgrep -x Fcitx5 >/dev/null 2>&1; then
+    was_running=1
+  fi
+
+  # 若需改 config / rime.conf / profile / webpanel.conf 或刚安装了新 .so，先优雅停止 Fcitx5 再写入配置
+  if [ "$needs_restart" -eq 1 ] && [ "$was_running" -eq 1 ]; then
+    echo "    [重载准备] 暂停运行中的 Fcitx5 以应用新插件/快捷键/皮肤/输入法配置 ..."
+    stop_fcitx5_gracefully
+  fi
+
+  mkdir -p "$HOME/.config/fcitx5" "$conf_target" 2>/dev/null || true
+
+  # 应用全局 config（解除 AltTriggerKeys=Shift_L 劫持 + 关闭原生错乱弹窗）
+  if [ -f "$src_config" ]; then
+    if [ "$need_config_update" -eq 1 ]; then
+      if [ -f "$dest_config" ]; then
+        cp -f "$dest_config" "${dest_config}.bak" 2>/dev/null || true
+      fi
+      if cp -f "$src_config" "$dest_config"; then
+        echo "    [全局配置] 已同步 Fcitx5 全局配置（已清空 AltTriggerKeys 冲突，原文件备份 config.bak）。"
+        record_step "$group" "全局快捷键与弹窗配置" "ok" "已清空 AltTriggerKeys=Shift_L 冲突并关闭原生错乱提示（备份 config.bak）"
+      else
+        record_step "$group" "全局快捷键与弹窗配置" "fail" "写入 $dest_config 失败"
+      fi
+    else
+      record_step "$group" "全局快捷键与弹窗配置" "skip" "config 已是最新无冲突配置"
+    fi
+  fi
+
+  # 应用 rime.conf（SwitchInputMethodBehavior=Commit raw input 等）
+  if [ -f "$src_rime_conf" ]; then
+    if [ "$need_rime_conf_update" -eq 1 ]; then
+      if [ -f "$dest_rime_conf" ]; then
+        cp -f "$dest_rime_conf" "${dest_rime_conf}.bak" 2>/dev/null || true
+      fi
+      if cp -f "$src_rime_conf" "$dest_rime_conf"; then
+        echo "    [Rime配置] 已同步 $dest_rime_conf。"
+        record_step "$group" "Fcitx5-Rime 行为配置" "ok" "已同步 rime.conf（Commit raw input + 全局共享状态）"
+      else
+        record_step "$group" "Fcitx5-Rime 行为配置" "fail" "写入 $dest_rime_conf 失败"
+      fi
+    else
+      record_step "$group" "Fcitx5-Rime 行为配置" "skip" "rime.conf 已是最新"
+    fi
+  fi
+
+  # 应用 webpanel.conf（自动备份原文件）
+  if [ -f "$src_webpanel" ]; then
+    if [ "$need_webpanel_update" -eq 1 ]; then
+      if [ -f "$dest_webpanel" ]; then
+        cp -f "$dest_webpanel" "${dest_webpanel}.bak" 2>/dev/null || true
+      fi
+      if cp -f "$src_webpanel" "$dest_webpanel"; then
+        echo "    [默认皮肤] 已应用 liquid_glass_default → $dest_webpanel（原配置已备份为 webpanel.conf.bak）。"
+        record_step "$group" "默认皮肤切换" "ok" "已切换为 liquid_glass_default（原配置备份 webpanel.conf.bak）"
+      else
+        record_step "$group" "默认皮肤切换" "fail" "写入 $dest_webpanel 失败"
+      fi
+    else
+      record_step "$group" "默认皮肤切换" "skip" "webpanel.conf 已是默认 liquid_glass_default"
+    fi
+  fi
+
+  # 更新 profile（保留 pinyin，追加 rime 并设为 DefaultIM=rime）
+  local profile_msg=""
+  if profile_msg="$(update_fcitx5_profile)"; then
+    echo "    [输入法组] $profile_msg"
+    if [ "$need_profile_update" -eq 1 ]; then
+      record_step "$group" "输入法组注册" "ok" "$profile_msg"
+    else
+      record_step "$group" "输入法组注册" "skip" "$profile_msg"
+    fi
+  else
+    echo "    [错误] 更新 profile 失败：$profile_msg" >&2
+    record_step "$group" "输入法组注册" "fail" "$profile_msg"
+  fi
+
+  # --------------------------------------------------------------------------
+  # 步骤 5.5：编译并打包可双击启动的原生状态胶囊 (~/Applications/RimeStatusOSD.app)
+  # --------------------------------------------------------------------------
+  local osd_src="$SCRIPT_DIR/mac_osd/RimeStatusOSD.swift"
+  local osd_info_src="$SCRIPT_DIR/mac_osd/Info.plist"
+  local osd_plist_tpl="$SCRIPT_DIR/mac_osd/com.rime.status-osd.plist"
+  local osd_app="$HOME/Applications/RimeStatusOSD.app"
+  local osd_bin="$osd_app/Contents/MacOS/RimeStatusOSD"
+  local osd_info_dst="$osd_app/Contents/Info.plist"
+  local osd_legacy_bin="$HOME/.local/share/fcitx5/bin/RimeStatusOSD"
+  local osd_plist="$HOME/Library/LaunchAgents/com.rime.status-osd.plist"
+
+  if [ -f "$osd_src" ] && [ -f "$osd_info_src" ] && [ -f "$osd_plist_tpl" ]; then
+    mkdir -p "$osd_app/Contents/MacOS" "$HOME/Library/LaunchAgents" 2>/dev/null || true
+    local osd_built=0
+    local osd_recompiled=0
+    if [ -x "$osd_bin" ] && [ "$osd_bin" -nt "$osd_src" ] \
+      && [ -f "$osd_info_dst" ] && cmp -s "$osd_info_src" "$osd_info_dst"; then
+      osd_built=1
+    elif command -v swiftc >/dev/null 2>&1; then
+      echo "    [状态胶囊] 编译并打包可双击应用 → $osd_app ..."
+      cp -f "$osd_info_src" "$osd_info_dst"
+      if swiftc -O -framework Cocoa -framework ApplicationServices "$osd_src" -o "$osd_bin"; then
+        chmod +x "$osd_bin"
+        if command -v codesign >/dev/null 2>&1; then
+          codesign --force --sign - --identifier com.rime.status-osd "$osd_app" >/dev/null 2>&1 || true
+        fi
+        osd_built=1
+        osd_recompiled=1
+      else
+        echo "    [错误] swiftc 编译 RimeStatusOSD.swift 失败。" >&2
+        record_step "$group" "macOS 状态胶囊 OSD" "fail" "swiftc 编译 mac_osd/RimeStatusOSD.swift 失败"
+      fi
+    else
+      echo "    [警告] 未检测到 swiftc，无法编译 macOS 状态胶囊（请安装 Xcode Command Line Tools：xcode-select --install）。" >&2
+      record_step "$group" "macOS 状态胶囊 OSD" "warn" "缺少 swiftc，未启用状态胶囊（请执行 xcode-select --install）"
+    fi
+
+    if [ "$osd_built" -eq 1 ]; then
+      # 清理旧版隐藏路径裸二进制（如存在）
+      if [ -f "$osd_legacy_bin" ]; then
+        pkill -f "$osd_legacy_bin" 2>/dev/null || true
+        rm -f "$osd_legacy_bin" 2>/dev/null || true
+      fi
+
+      local plist_changed=0
+      local tmp_plist
+      tmp_plist="$(mktemp /tmp/rime-status-osd-plist.XXXXXX)"
+      sed "s|__BINARY_PATH__|$osd_bin|g" "$osd_plist_tpl" > "$tmp_plist"
+      if [ ! -f "$osd_plist" ] || ! cmp -s "$tmp_plist" "$osd_plist"; then
+        mv -f "$tmp_plist" "$osd_plist"
+        plist_changed=1
+      else
+        rm -f "$tmp_plist"
+      fi
+
+      local osd_running=0
+      if pgrep -f "$osd_bin" >/dev/null 2>&1; then
+        osd_running=1
+      fi
+
+      local osd_launch_ok=1
+      local osd_action="skip"
+      if [ "$osd_recompiled" -eq 1 ] || [ "$plist_changed" -eq 1 ] || [ "$osd_running" -eq 0 ]; then
+        local uid_num
+        uid_num="$(id -u)"
+        launchctl bootout "gui/${uid_num}/com.rime.status-osd" 2>/dev/null || true
+        pkill -f "$osd_bin" 2>/dev/null || true
+        rm -f /tmp/rime_status_osd.ax 2>/dev/null || true
+        sleep 0.2
+        if launchctl bootstrap "gui/${uid_num}" "$osd_plist" 2>/dev/null \
+          || launchctl load -w "$osd_plist" 2>/dev/null; then
+          sleep 0.3
+          if pgrep -f "$osd_bin" >/dev/null 2>&1; then
+            osd_action="ok"
+          else
+            osd_launch_ok=0
+            record_step "$group" "macOS 状态胶囊 OSD" "warn" "LaunchAgent 已注册但未检测到进程，请查看 /tmp/rime_status_osd.log"
+          fi
+        else
+          osd_launch_ok=0
+          record_step "$group" "macOS 状态胶囊 OSD" "fail" "launchctl 加载 $osd_plist 失败"
+        fi
+      fi
+
+      if [ "$osd_launch_ok" -eq 1 ]; then
+        # 优先读取常驻 RimeStatusOSD.app 自己回写的真实 TCC 状态，避免终端子进程误报 untrusted
+        local ax_trusted=0
+        local ax_status_file="/tmp/rime_status_osd.ax"
+        local ax_wait=0
+        while [ ! -f "$ax_status_file" ] && [ "$ax_wait" -lt 6 ]; do
+          sleep 0.1
+          ax_wait=$((ax_wait + 1))
+        done
+        if [ -f "$ax_status_file" ]; then
+          if [ "$(tr -d '[:space:]' < "$ax_status_file" 2>/dev/null)" = "trusted" ]; then
+            ax_trusted=1
+          fi
+        elif "$osd_bin" --check-ax >/dev/null 2>&1; then
+          ax_trusted=1
+        fi
+
+        if [ "$ax_trusted" -eq 1 ]; then
+          echo "    [状态胶囊] RimeStatusOSD.app 已就绪（辅助功能已授权，胶囊紧贴光标显示）。"
+          if [ "$osd_action" = "ok" ]; then
+            record_step "$group" "macOS 状态胶囊 OSD" "ok" "已打包并启动 $osd_app（辅助功能已授权，紧贴光标显示）"
+          else
+            record_step "$group" "macOS 状态胶囊 OSD" "skip" "RimeStatusOSD.app 已是最新且运行中（辅助功能已授权）"
+          fi
+        else
+          echo "    [状态胶囊] RimeStatusOSD.app 已启动（当前未授辅助功能权限，胶囊暂显示在屏幕中下方）"
+          echo "    [授权提示] 如需胶囊紧贴输入光标，请双击启动一次 RimeStatusOSD.app 完成授权："
+          echo "               • 已自动弹出访达并选中：$osd_app（直接双击即可）"
+          echo "               • 也可按 Cmd+Space 搜索 RimeStatusOSD 回车启动"
+          echo "               • 弹出提示后，在「系统设置 → 隐私与安全性 → 辅助功能」勾选 RimeStatusOSD 即可"
+          open -R "$osd_app" 2>/dev/null || true
+          if [ "$osd_action" = "ok" ]; then
+            record_step "$group" "macOS 状态胶囊 OSD" "ok" "已打包并启动 $osd_app（未授辅助功能，已弹出访达选中，双击即可开启光标追踪）"
+          else
+            record_step "$group" "macOS 状态胶囊 OSD" "skip" "RimeStatusOSD.app 运行中（未授辅助功能，已弹出访达选中，双击即可开启光标追踪）"
+          fi
+        fi
+      fi
+    fi
+  fi
+
+  # 若 Fcitx5 在写入期间被 macOS 提前拉起，再温和重启一次以确保读取最新磁盘配置
+  if [ "$needs_restart" -eq 1 ] && [ "$was_running" -eq 1 ]; then
+    if pgrep -x Fcitx5 >/dev/null 2>&1; then
+      stop_fcitx5_gracefully
+    fi
+    # 触发 macOS 拉起 Fcitx5（若系统未自动拉起）
+    if ! pgrep -x Fcitx5 >/dev/null 2>&1; then
+      open -g -a "$fcitx_app" 2>/dev/null || true
+    fi
+  fi
+
+  # --------------------------------------------------------------------------
+  # 步骤 6：通过 fcitx5-curl 触发 Rime 重新部署，并切到 rime 防止停在 keyboard-us
+  # --------------------------------------------------------------------------
+  if [ "$rime_plugin_ready" -ne 1 ]; then
+    record_step "$group" "Rime 自动部署" "skip" "因 fcitx5-rime 插件未就绪，已跳过自动部署"
+    return 0
+  fi
+
+  if [ ! -x "$fcitx5_curl" ]; then
+    record_step "$group" "Rime 自动部署" "warn" "未找到 fcitx5-curl，请切到 Fcitx5 后按 Ctrl+Option+\` 手动部署"
+    return 0
+  fi
+
+  if wait_fcitx5_socket; then
+    echo "    [正在部署] 调用 fcitx5-curl 触发 Fcitx5-Rime 重新部署 ..."
+    local deploy_ok=0
+    local deploy_out=""
+    local attempt=0
+    while [ "$attempt" -lt 6 ]; do
+      if deploy_out="$("$fcitx5_curl" /config/addon/rime/deploy -f -X POST -d '{}' 2>&1)"; then
+        deploy_ok=1
+        break
+      fi
+      sleep 0.5
+      attempt=$((attempt + 1))
+    done
+    if [ "$deploy_ok" -eq 1 ]; then
+      if [ -x "$fcitx5_remote" ]; then
+        "$fcitx5_remote" -s rime >/dev/null 2>&1 || true
+      fi
+      echo "    [部署完成] Fcitx5-Rime 已重新部署并激活 rime。"
+      record_step "$group" "Rime 自动部署" "ok" "fcitx5-curl /config/addon/rime/deploy 成功并切至 rime"
+    else
+      echo "    [警告] fcitx5-curl 部署返回异常：$deploy_out" >&2
+      record_step "$group" "Rime 自动部署" "warn" "自动部署失败，请切到 Fcitx5 后按 Ctrl+Option+\` 重新部署"
+    fi
+  else
+    echo "    [提示] 当前 Fcitx5 未运行，已跳过在线部署；切换到 Fcitx5 输入法后会自动加载（或按 Ctrl+Option+\` 重新部署）。"
+    record_step "$group" "Rime 自动部署" "warn" "Fcitx5 未运行，切到 Fcitx5 后按 Ctrl+Option+\` 部署即可"
+  fi
+}
+
+# ============================================================================
+# macOS 总入口：自动识别 Squirrel / Fcitx5，或按显式参数执行单端
+# ============================================================================
+sync_macos() {
+  local mode="$1" # auto | squirrel | fcitx5
+  if [ "$UNAME_S" != "Darwin" ]; then
+    echo "[错误] 当前系统不是 macOS ($UNAME_S)，无法部署 macOS 输入法。" >&2
+    exit 1
+  fi
+
+  local squirrel_app=""
+  local fcitx5_app=""
+  squirrel_app="$(find_squirrel_app)"
+  fcitx5_app="$(find_fcitx5_app)"
+
+  echo "[源目录] $SCRIPT_DIR"
+
+  case "$mode" in
+    squirrel)
+      if [ -z "$squirrel_app" ]; then
+        echo "[未检测到鼠须管] 未找到 Squirrel.app（已检查 /Library/Input Methods/ 与 ~/Library/Input Methods/）。" >&2
+        echo "请先安装鼠须管：https://rime.im  或执行：brew install --cask squirrel" >&2
+        record_step "鼠须管 Squirrel" "安装检测" "fail" "未找到 Squirrel.app"
+        print_summary
+        exit 1
+      fi
+      sync_macos_squirrel "$squirrel_app"
+      ;;
+    fcitx5)
+      if [ -z "$fcitx5_app" ]; then
+        echo "[未检测到 Fcitx5] 未找到 Fcitx5.app（已检查 /Library/Input Methods/ 与 ~/Library/Input Methods/）。" >&2
+        echo "请先安装 Fcitx5 for macOS：https://github.com/fcitx-contrib/fcitx5-macos-installer/releases" >&2
+        record_step "小企鹅 Fcitx5-macOS" "安装检测" "fail" "未找到 Fcitx5.app"
+        print_summary
+        exit 1
+      fi
+      sync_macos_fcitx5 "$fcitx5_app"
+      ;;
+    auto)
+      if [ -z "$squirrel_app" ] && [ -z "$fcitx5_app" ]; then
+        echo "[未检测到输入法] 未找到 Squirrel.app，也未找到 Fcitx5.app。" >&2
+        echo "请先安装任一前端：" >&2
+        echo "  - 鼠须管 Squirrel：brew install --cask squirrel" >&2
+        echo "  - 小企鹅 Fcitx5-macOS：https://github.com/fcitx-contrib/fcitx5-macos-installer/releases" >&2
+        exit 1
+      fi
+
+      local detected_list=""
+      [ -n "$squirrel_app" ] && detected_list="Squirrel"
+      if [ -n "$fcitx5_app" ]; then
+        detected_list="${detected_list:+${detected_list} + }Fcitx5-macOS"
+      fi
+      echo "[自动识别] 本机已安装 macOS 前端：${detected_list}"
+
+      if [ -n "$squirrel_app" ]; then
+        sync_macos_squirrel "$squirrel_app"
+      else
+        record_step "鼠须管 Squirrel" "安装检测" "skip" "本机未安装 Squirrel.app，已跳过"
+      fi
+
+      if [ -n "$fcitx5_app" ]; then
+        sync_macos_fcitx5 "$fcitx5_app"
+      else
+        record_step "小企鹅 Fcitx5-macOS" "安装检测" "skip" "本机未安装 Fcitx5.app，已跳过"
+      fi
+      ;;
+  esac
+
+  print_summary
+
+  if [ "$FAIL_COUNT" -gt 0 ]; then
+    exit 1
+  fi
+  exit 0
+}
+
+# ============================================================================
+# Windows 小狼毫 (Weasel) 同步（保持原逻辑不变）
+# ============================================================================
 sync_windows() {
   case "$UNAME_S" in
     MINGW*|MSYS*|CYGWIN*)
@@ -197,8 +1071,53 @@ sync_windows() {
   esac
 }
 
-if [ "$TARGET" = "macos" ]; then
-  sync_macos
-else
-  sync_windows
+# ============================================================================
+# 参数解析与分发
+# ============================================================================
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --dry-run|-n)
+      DRY_RUN=1
+      ;;
+    macos|mac|darwin)
+      TARGET="macos"
+      ;;
+    squirrel)
+      TARGET="squirrel"
+      ;;
+    fcitx5|fcitx|macos-fcitx5)
+      TARGET="fcitx5"
+      ;;
+    window|windows|win|weasel)
+      TARGET="windows"
+      ;;
+    *)
+      echo "[错误] 未知参数：$arg" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+UNAME_S="$(uname -s)"
+if [ -z "$TARGET" ]; then
+  case "$UNAME_S" in
+    Darwin) TARGET="macos" ;;
+    MINGW*|MSYS*|CYGWIN*) TARGET="windows" ;;
+    *)
+      echo "[错误] 无法自动识别当前系统 ($UNAME_S)，请显式指定 macos、squirrel、fcitx5 或 windows。" >&2
+      exit 1
+      ;;
+  esac
 fi
+
+case "$TARGET" in
+  macos)    sync_macos "auto" ;;
+  squirrel) sync_macos "squirrel" ;;
+  fcitx5)   sync_macos "fcitx5" ;;
+  windows)  sync_windows ;;
+esac

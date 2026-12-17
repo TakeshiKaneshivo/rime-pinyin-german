@@ -93,6 +93,17 @@ local function is_windows_platform()
     return package and package.config and package.config:sub(1, 1) == "\\"
 end
 
+local function is_fcitx_rime()
+    if rime_api and rime_api.get_distribution_code_name then
+        return rime_api.get_distribution_code_name() == "fcitx-rime"
+    end
+    return false
+end
+
+local function has_external_osd()
+    return is_windows_platform() or is_fcitx_rime()
+end
+
 local function resolve_caps_after_press(key, env)
     if env.caps_post_toggle then
         return key:caps()
@@ -100,57 +111,82 @@ local function resolve_caps_after_press(key, env)
     return not key:caps()
 end
 
--- 仅 Windows 平台：通过本地命名管道异步通知轻量纯文字胶囊 OSD（macOS 端完全不执行）
-local function send_windows_osd_raw(payload)
-    if not is_windows_platform() then
-        return
-    end
+-- 外置轻量纯文字胶囊 OSD 通信：
+--   * Windows 小狼毫：命名管道 \\.\pipe\RimeStatusOSD（win_osd/RimeStatusOSD.exe）
+--   * macOS Fcitx5-Rime：非阻塞信号文件 /tmp/rime_status_osd.msg（mac_osd/RimeStatusOSD）
+--   * macOS 鼠须管：完全不执行，沿用原生状态气泡
+local osd_seq = 0
+
+local function send_osd_raw(payload)
     if not payload or payload == "" or not io or not io.open then
         return
     end
-    pcall(function()
-        local f = io.open("\\\\.\\pipe\\RimeStatusOSD", "wb")
-        if f then
-            f:write(payload .. "\n")
-            f:close()
-        end
-    end)
+    if is_windows_platform() then
+        pcall(function()
+            local f = io.open("\\\\.\\pipe\\RimeStatusOSD", "wb")
+            if f then
+                f:write(payload .. "\n")
+                f:close()
+            end
+        end)
+    elseif is_fcitx_rime() then
+        osd_seq = osd_seq + 1
+        local seq = osd_seq
+        pcall(function()
+            local f = io.open("/tmp/rime_status_osd.msg", "wb")
+            if f then
+                f:write(payload .. "|" .. tostring(seq) .. "\n")
+                f:close()
+            end
+        end)
+    end
 end
 
-local function notify_windows_osd(label, env)
-    if not is_windows_platform() then
+local function notify_osd(label, env)
+    if not has_external_osd() then
         return
     end
     if env then
-        env.win_osd_visible = true
-        env.win_osd_shown_ms = now_ms(env)
+        env.osd_visible = true
+        env.osd_shown_ms = now_ms(env)
     end
-    send_windows_osd_raw(label)
+    send_osd_raw(label)
 end
 
-local function hide_windows_osd(env)
-    if not is_windows_platform() then
+local function hide_osd(env)
+    if not has_external_osd() then
         return
     end
-    if not env or not env.win_osd_visible then
+    if not env or not env.osd_visible then
         return
     end
-    env.win_osd_visible = false
-    if (now_ms(env) - (env.win_osd_shown_ms or 0)) <= 1000 then
-        send_windows_osd_raw("__HIDE__")
+    env.osd_visible = false
+    if (now_ms(env) - (env.osd_shown_ms or 0)) <= 1000 then
+        send_osd_raw("__HIDE__")
     end
 end
 
--- 触发一次精确的 Rime 原生状态弹窗（en / EN / de / DE）
+-- 触发一次精确的状态弹窗（en / EN / de / DE）
 local function show_tip(context, opt_name, target_bool, env)
+    if is_fcitx_rime() then
+        -- fcitx5-rime 会在按键按下（如 CapsLock 亮灯）时对带 states 的 switch 强制调用
+        -- showCustomInputMethodInformation()（不受 ShowInputMethodInformation=False 屏蔽），
+        -- 导致光标旁与外置 mac_osd 同时出现双胶囊；因此 fcitx-rime 下不改写纯展示开关，仅由 mac_osd 渲染唯一胶囊
+        if opt_name == "en_case_tip" then
+            notify_osd(target_bool and "EN" or "en", env)
+        elseif opt_name == "de_case_tip" then
+            notify_osd(target_bool and "DE" or "de", env)
+        end
+        return
+    end
     if context:get_option(opt_name) == target_bool then
         context:set_option(opt_name, not target_bool)
     end
     context:set_option(opt_name, target_bool)
     if opt_name == "en_case_tip" then
-        notify_windows_osd(target_bool and "EN" or "en", env)
+        notify_osd(target_bool and "EN" or "en", env)
     elseif opt_name == "de_case_tip" then
-        notify_windows_osd(target_bool and "DE" or "de", env)
+        notify_osd(target_bool and "DE" or "de", env)
     end
 end
 
@@ -221,9 +257,9 @@ function M.init(env)
     elseif caps_mode == "false" then
         env.caps_post_toggle = false
     else
-        -- Weasel TSF (KeyEvent.cpp) 已将 VK_CAPITAL 的 LOCK_MASK 反转回 pre-toggle，
-        -- 与 macOS 鼠须管一致，因此双端 auto 均为 false
-        env.caps_post_toggle = false
+        -- macOS 鼠须管与 Windows 小狼毫 TSF (KeyEvent.cpp) 均为 pre-toggle (false)；
+        -- macOS Fcitx5 (controller.swift flagsChanged) 在亮灯时已置位 CapsLock，为 post-toggle (true)
+        env.caps_post_toggle = is_fcitx_rime()
     end
 
     env.ctrl_down = false
@@ -244,8 +280,8 @@ function M.init(env)
     env.pending_shift_caps_en_popup = false
     env.entered_ascii_via_caps = false
     env.suppress_ascii_osd = false
-    env.win_osd_visible = false
-    env.win_osd_shown_ms = 0
+    env.osd_visible = false
+    env.osd_shown_ms = 0
     env.seen_key_event = false
     env.init_ms = now_ms(env)
 
@@ -260,7 +296,7 @@ function M.init(env)
                 show_tip(ctx, "en_case_tip", true, env)
             elseif is_ascii then
                 if not env.suppress_ascii_osd and not is_startup then
-                    notify_windows_osd("en", env)
+                    notify_osd("en", env)
                 end
             elseif not is_ascii then
                 env.pending_caps_en_popup = false
@@ -271,17 +307,17 @@ function M.init(env)
                     ctx:set_option("german_keys", false)
                 end
                 if not env.suppress_ascii_osd and not is_startup then
-                    notify_windows_osd("中", env)
+                    notify_osd("中", env)
                 end
             end
         end
     end)
 
-    -- 仅 Windows：一旦进入中文组词（候选窗即将弹出），立即隐藏状态胶囊防止重叠
-    if is_windows_platform() and context.update_notifier then
+    -- 外置 OSD（Windows 小狼毫 / macOS Fcitx5-Rime）：进入中文组词瞬间立即隐藏状态胶囊防止重叠
+    if has_external_osd() and context.update_notifier then
         env.update_notifier = context.update_notifier:connect(function(ctx)
-            if env.win_osd_visible and ctx:is_composing() then
-                hide_windows_osd(env)
+            if env.osd_visible and ctx:is_composing() then
+                hide_osd(env)
             end
         end)
     end
@@ -368,6 +404,48 @@ function M.func(key, env)
 
     -- 2. Caps Lock 状态弹窗协作（保持中文 Caps Lock 两次回切原逻辑 + 德文态不退回中文）
     if kc == KEY_CAPS_LOCK then
+        if is_fcitx_rime() then
+            -- fcitx5-macos (controller.swift flagsChanged) 特殊行为：
+            --   * 亮灯（灭→亮）：发 is_rel=false, key:caps()=true
+            --   * 灭灯（亮→灭）：仅发 is_rel=true, key:caps()=false（无 press 事件）
+            -- 因此在 fcitx-rime 下直接统一接管亮灯与灭灯，返回 kRejected 交由系统切换硬件灯
+            local new_caps = key:caps()
+
+            -- 2a. 激活德文态内按 Caps Lock：严格保持德文态，精确切 de ↔ DE
+            if is_active_german(context, env) then
+                show_tip(context, "de_case_tip", new_caps, env)
+                return kRejected
+            end
+
+            -- 2b. 中文态按 Caps Lock：
+            if not context:get_option("ascii_mode") then
+                if env.bypass_caps_in_chinese and not new_caps then
+                    env.bypass_caps_in_chinese = false
+                    return kRejected
+                end
+                if new_caps then
+                    env.bypass_caps_in_chinese = false
+                    if context:is_composing() then
+                        context:clear()
+                    end
+                    env.pending_caps_en_popup = true
+                    env.entered_ascii_via_caps = true
+                    context:set_option("ascii_mode", true)
+                end
+                return kRejected
+            end
+
+            -- 2c. 英文态按 Caps Lock：
+            if env.entered_ascii_via_caps and not new_caps then
+                env.entered_ascii_via_caps = false
+                context:set_option("ascii_mode", false)
+                return kRejected
+            end
+
+            show_tip(context, "en_case_tip", new_caps, env)
+            return kRejected
+        end
+
         if is_rel then
             return kNoop
         end
@@ -408,10 +486,10 @@ function M.func(key, env)
         return kRejected
     end
 
-    -- 2.4 仅 Windows：中文态按下可打印输入键（如字母）的瞬间立刻隐藏状态胶囊，避免与候选窗重叠
-    if is_windows_platform() and env.win_osd_visible and (not is_rel) and (not context:get_option("ascii_mode")) then
+    -- 2.4 外置 OSD（Windows 小狼毫 / macOS Fcitx5-Rime）：中文态按下可打印输入键瞬间立刻隐藏状态胶囊，避免与候选窗重叠
+    if has_external_osd() and env.osd_visible and (not is_rel) and (not context:get_option("ascii_mode")) then
         if kc >= 0x20 and kc <= 0x7e and not has_blocking_modifier(key) then
-            hide_windows_osd(env)
+            hide_osd(env)
         end
     end
 
@@ -434,6 +512,9 @@ function M.func(key, env)
             env.reinjecting = true
             local handled = engine:process_key(KeyEvent(clean_kc, clean_mod))
             env.reinjecting = false
+            if not context:get_option("ascii_mode") then
+                env.pending_shift_caps_en_popup = false
+            end
             return handled and kAccepted or kRejected
         end
     end
@@ -477,8 +558,8 @@ function M.fini(env)
     env.pending_shift_caps_en_popup = false
     env.entered_ascii_via_caps = false
     env.suppress_ascii_osd = false
-    env.win_osd_visible = false
-    env.win_osd_shown_ms = 0
+    env.osd_visible = false
+    env.osd_shown_ms = 0
     env.seen_key_event = false
 end
 

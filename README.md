@@ -1,13 +1,14 @@
-# Rime 全套跨平台备份（macOS 鼠须管 + Windows 小狼毫）
+# Rime 全套跨平台备份（macOS 鼠须管 + macOS Fcitx5-Rime + Windows 小狼毫）
 
-本目录是可直接迁移/托管 Git 的完整 Rime 用户配置包，已包含 **雾凇拼音（`rime-ice`）词库与方案 + 8 套液态玻璃双端皮肤 + 德语字符键 `librime-lua` 插件**，不包含 `build/`、`*.userdb/`、`user.yaml`、`installation.yaml` 等本机缓存文件。
+本目录是可直接迁移/托管 Git 的完整 Rime 用户配置包，已包含 **雾凇拼音（`rime-ice`）词库与方案 + 9 套液态玻璃三端同源皮肤 + 德语字符键 `librime-lua` 插件**，不包含 `build/`、`*.userdb/`、`user.yaml`、`installation.yaml` 等本机缓存文件。
 
 ## 包含内容
-- **全局与方案自定义（双端共用）**：
-  - `default.custom.yaml`：默认雾凇拼音 `rime_ice`、每页 `8` 个候选词、翻页键仅保留 `-` / `=`
+- **全局与方案自定义（三端共用）**：
+  - `default.custom.yaml`：默认雾凇拼音 `rime_ice`、每页 `10` 个候选词、翻页键仅保留 `-` / `=`
   - `rime_ice.custom.yaml` + `lua/german_keys.lua`：德语字符键插件（快速按两下 `Control` 切换）
-- **液态玻璃皮肤（双端各自读取、共存不冲突）**：
+- **液态玻璃皮肤（三端各自读取、共存不冲突）**：
   - `squirrel.custom.yaml`：macOS 鼠须管 9 套（18 组浅/深自动切换）液态玻璃皮肤，默认 `default`（极净无高亮：无高亮块、编号与文字完全统一，`10/8`）
+  - `fcitx5_macos/` + `mac_osd/`：macOS Fcitx5 WebPanel 同源 9 套液态玻璃主题（`fcitx5_macos/theme/liquid_glass_*.conf`）、默认 `webpanel.conf`（`macOS 26` 毛玻璃、默认 `liquid_glass_default` 极净无高亮，自动备份原 `webpanel.conf.bak`）、防冲突全局配置 `fcitx5_macos/config`（清空默认 `AltTriggerKeys=Shift_L` 劫持并关闭原生错乱提示）与 `fcitx5_macos/conf/rime.conf`；搭配零依赖原生 macOS 毛玻璃状态胶囊 `mac_osd/RimeStatusOSD.swift`（`./build` 自动打包为可双击启动的 `~/Applications/RimeStatusOSD.app`，仅 Fcitx5-Rime 启用，鼠须管零影响），100% 复刻鼠须管 `中 / en / EN / de / DE` 状态胶囊（未授权时脚本会自动弹出访达选中它，双击完成一次辅助功能授权即可紧贴光标显示）
   - `weasel.custom.yaml` + `win_osd/`：Windows 小狼毫同源 9 套（18 组浅/深自动切换）液态玻璃皮肤，默认 `default`（极净无高亮、隐藏翻页箭头、无脏边阴影、98% 丝绒磨砂背板、`Noto Sans SC` 11/8pt 纤薄字号）；关闭小狼毫原生带 48px 大图标的状态气泡，改由 Windows 轻量纯文字居中胶囊 `win_osd/RimeStatusOSD.cs`（`build.cmd` 部署时自动零依赖编译，仅 Windows 启用，macOS 零改动）渲染 `中 / en / EN / de / DE`
 - **雾凇拼音基础文件**：`default.yaml`、`rime_ice.*`、`melt_eng.*`、`radical_pinyin.*`、`custom_phrase.txt`、`symbols*.yaml`、`cn_dicts/`、`en_dicts/`、`opencc/`、`lua/`
 
@@ -22,11 +23,14 @@
 - **四键映射**：`[`→`ü/Ü`、`'`→`ä/Ä`、`;`→`ö/Ö`、`-`→`ß/ẞ`（`Caps Lock XOR Shift` 反转大小写，`Ctrl`/`Alt`/`Option`/`Cmd`/`Win` 修饰键透传）
 
 ## 换设备一键恢复（推荐直接跑脚本）
-1. 安装 **macOS 鼠须管（Squirrel 1.0+）** 或 **Windows 小狼毫（Weasel 0.16+）**。
+1. 安装 **macOS 鼠须管（Squirrel 1.0+）**、**macOS Fcitx5（`fcitx5-macos`）**，或 **Windows 小狼毫（Weasel 0.16+）**。
 2. 在本目录打开终端执行：
-   - **macOS**：`./build macos`（或直接 `./build`）
+   - **macOS（自动识别双端）**：`./build` 或 `./build macos`（检测到鼠须管同步鼠须管、检测到 Fcitx5 同步 Fcitx5，都有则依次全部同步并输出逐项成功/失败汇总报告）
+   - **macOS 仅鼠须管**：`./build squirrel`
+   - **macOS 仅 Fcitx5**：`./build fcitx5`（自动检测/安装 `fcitx5-rime` 插件、同步防冲突全局配置与 `rime.conf`、同步 9 套液态玻璃主题并切为默认 `liquid_glass_default`、保留原 `pinyin` 并将 `rime` 设为默认输入法、编译打包可双击启动的 `~/Applications/RimeStatusOSD.app` 状态胶囊、同步雾凇与德文插件到独立目录 `~/.local/share/fcitx5/rime/`、自动触发部署）
    - **Windows（PowerShell / CMD）**：`.\build window` 或 `.\build windows`（或直接 `.\build`）
    - **Windows（Git Bash）**：`./build window`
-   - 加 `--dry-run` 可先预览将同步的文件而不写入磁盘。
+   - 加 `--dry-run` 可先预览检测结果与待同步项而不写入磁盘。
+   - 若首次下载 `fcitx5-rime` 插件访问 GitHub 较慢，可加环境变量：`GITHUB_PROXY=https://ghfast.top/ ./build fcitx5`
 
-脚本会自动检测本机是否已安装鼠须管 / 小狼毫、同步对应平台皮肤与全部雾凇词库/德语插件（**保留本机词频 `*.userdb/` 和 `user.yaml`**），并自动触发重新部署。
+脚本会自动保留各端本机词频 `*.userdb/` 和 `user.yaml`（且鼠须管 `~/Library/Rime` 与 Fcitx5 `~/.local/share/fcitx5/rime` 独立存放，互不软链接以防 LevelDB 损坏）。

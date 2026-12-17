@@ -1,0 +1,24 @@
+[Hotkey]
+# 按住切换键的修饰键时进行轮换切换
+EnumerateWithTriggerKeys=True
+# 轮换输入法时跳过第一个输入法
+EnumerateSkipFirst=False
+
+[Hotkey/TriggerKeys]
+0=Control+Shift_L
+
+[Hotkey/AltTriggerKeys]
+
+[Behavior]
+# 默认激活输入法（直接进入 Rime）
+ActiveByDefault=True
+# 跨应用共享状态（与 Rime 一致，避免切窗失灵）
+ShareInputState=All
+# 关闭 Fcitx5 自带的「中州韵 / 拉丁模式 / 英语」提示框，改由 mac_osd 精准渲染 中 / en / EN / de / DE
+ShowInputMethodInformation=False
+showInputMethodInformationWhenFocusIn=False
+ShowFirstInputMethodInformation=False
+CompactInputMethodInformation=True
+PreeditEnabledByDefault=True
+PreloadInputMethod=True
+DefaultPageSize=10

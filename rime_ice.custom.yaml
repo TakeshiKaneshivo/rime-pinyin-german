@@ -28,4 +28,4 @@ patch:
     double_tap_interval_ms: 350   # 双击 Control 最大间隔（毫秒，可按手感调 300~450）
     max_tap_hold_ms: 300          # 单次轻按 Control 最大按住时长（毫秒）
     only_in_ascii_mode: true      # 仅在英文态生效，手动切回中文时不干扰 - 翻页与 [ 以词定字
-    caps_lock_post_toggle: auto   # auto（macOS=false / Windows=true）| true | false
+    caps_lock_post_toggle: auto   # auto（鼠须管/小狼毫=false，Fcitx5-Rime=true）| true | false

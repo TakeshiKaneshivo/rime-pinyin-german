@@ -9,3 +9,5 @@ sync/
 .DS_Store
 Thumbs.db
 win_osd/*.exe
+mac_osd/RimeStatusOSD
+mac_osd/*.app/
