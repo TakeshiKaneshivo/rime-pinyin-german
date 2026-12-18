@@ -4,16 +4,19 @@ set -euo pipefail
 # ============================================================================
 # Rime Cross-Platform Installer & Sync Script (macOS Squirrel / Windows Weasel)
 # Usage:
-#   ./build                  # Interactive menu (auto-detect OS & status)
-#   ./build download         # Download latest installer to repo root
-#   ./build sync             # Sync config/ & deploy to local Rime
-#   ./build macos            # Sync & deploy to macOS Squirrel (compatible)
-#   ./build window[s]        # Forward to Windows build.cmd (Git Bash)
-#   ./build sync --dry-run   # Preview sync files without writing
+#   ./START-MAC.command                # Double-click or run interactive menu
+#   ./scripts/build                    # Interactive menu (auto-detect OS & status)
+#   ./scripts/build download           # Download latest installer to repo root
+#   ./scripts/build sync               # Sync config/ & deploy to local Rime
+#   ./scripts/build macos              # Sync & deploy to macOS Squirrel (compatible)
+#   ./scripts/build window[s]          # Forward to Windows scripts/build.cmd (Git Bash)
+#   ./scripts/build sync --dry-run     # Preview sync files without writing
 # ============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG_DIR="$SCRIPT_DIR/config"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+CONFIG_DIR="$ROOT_DIR/config"
+cd "$ROOT_DIR"
 
 DRY_RUN=0
 SKIP_GRAM=0
@@ -53,20 +56,21 @@ usage() {
 Rime 输入法配置助手（支持 macOS 鼠须管 / Windows 小狼毫）
 
 用法：
-  ./build                           进入交互菜单（推荐，按屏幕提示选择即可）
-  ./build download                  自动从国内镜像下载最新安装包到主目录
-  ./build sync [--dry-run]          同步 config/ 配置并刷新输入法使其生效
-  ./build [macos|window|windows]    兼容旧版命令，直接同步对应系统配置
+  ./START-MAC.command                       双击或运行进入交互菜单（推荐）
+  ./scripts/build                           进入交互菜单（自动识别当前系统）
+  ./scripts/build download                  自动从国内镜像下载最新安装包到主目录
+  ./scripts/build sync [--dry-run]          同步 config/ 配置并刷新输入法使其生效
+  ./scripts/build [macos|window|windows]    兼容旧版命令，直接同步对应系统配置
 
 可选参数：
-  --dry-run, -n                     仅预览将同步的文件，不写入磁盘
-  --skip-gram                       跳过智能长句词库（约 366 MB）下载与同步
-  -h, --help                        显示本帮助信息
+  --dry-run, -n                             仅预览将同步的文件，不写入磁盘
+  --skip-gram                               跳过智能长句词库（约 366 MB）下载与同步
+  -h, --help                                显示本帮助信息
 
 环境变量（进阶）：
-  GITHUB_PROXY=<prefix>             自定义 GitHub 下载加速前缀（如 https://cdn.gh-proxy.org/）
+  GITHUB_PROXY=<prefix>                     自定义 GitHub 下载加速前缀（如 https://cdn.gh-proxy.org/）
 
-提示：Windows 下可直接双击 build.cmd，或在 PowerShell / CMD 中执行 .\build
+提示：Windows 下可直接双击主目录中的 START-WINDOWS.cmd，或在 PowerShell / CMD 中执行 .\scripts\build
 EOF
 }
 
@@ -176,7 +180,7 @@ detect_macos_squirrel() {
 find_local_pkg() {
   local latest=""
   local f
-  for f in "$SCRIPT_DIR"/Squirrel-*.pkg; do
+  for f in "$ROOT_DIR"/Squirrel-*.pkg; do
     if [ -f "$f" ] && is_valid_pkg "$f"; then
       latest="$(basename "$f")"
     fi
@@ -261,7 +265,7 @@ download_macos_installer() {
   echo "      最新版本：$RESOLVED_VER"
   echo "      文件名称：$RESOLVED_FILE"
 
-  local dest_path="$SCRIPT_DIR/$RESOLVED_FILE"
+  local dest_path="$ROOT_DIR/$RESOLVED_FILE"
   local part_path="${dest_path}.part"
   local used_channel=""
 
@@ -370,7 +374,7 @@ download_macos_installer() {
   echo "  第 2 步：装好后如果右上角输入法列表里还没看到「鼠须管」，请打开"
   echo "           「系统设置 → 键盘 → 输入法」点 + 添加「鼠须管」"
   echo "           （极少数情况需注销并重新登录电脑一次）。"
-  echo "  第 3 步：确认装好后，回到这里再次运行脚本，选择 [2] 同步配置并启用。"
+  echo "  第 3 步：确认装好后，回到主目录再次双击 START-MAC.command（或运行 ./scripts/build），选择 [2] 同步配置并启用。"
   echo ""
 
   if [ "$INTERACTIVE" -eq 1 ]; then
@@ -524,7 +528,7 @@ sync_macos() {
           ;;
       esac
     else
-      echo "       你可以运行：./build download  从国内镜像下载最新安装包，或访问 https://rime.im 手动安装。" >&2
+      echo "       你可以运行：./scripts/build download  从国内镜像下载最新安装包，或访问 https://rime.im 手动安装。" >&2
       return 1
     fi
   fi
@@ -753,7 +757,7 @@ run_windows() {
       ;;
     *)
       echo "[提示] 当前运行在 $UNAME_S，无法直接操作 Windows 的小狼毫。" >&2
-      echo "请将本目录复制到 Windows 后，直接双击 build.cmd，或在 PowerShell / CMD 中运行：.\\build" >&2
+      echo "请将本目录复制到 Windows 后，直接双击主目录的 START-WINDOWS.cmd，或在 PowerShell / CMD 中运行：.\\scripts\\build" >&2
       exit 1
       ;;
   esac

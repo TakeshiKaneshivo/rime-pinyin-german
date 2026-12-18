@@ -3,5 +3,7 @@
 *.bat text eol=crlf
 
 # macOS / Git Bash 脚本必须使用 LF
+*.command text eol=lf
+scripts/build text eol=lf
 build text eol=lf
 *.sh text eol=lf

@@ -4,17 +4,20 @@ chcp 65001 >nul 2>&1
 
 REM ============================================================================
 REM Rime Cross-Platform Installer & Sync Script for Windows (Weasel / 小狼毫)
-REM Usage (Double-click / CMD / PowerShell):
-REM   .\build                    Interactive menu (auto-detect install status)
-REM   .\build download           Download latest Weasel installer to repo root
-REM   .\build sync               Sync config\ & deploy to local Weasel
-REM   .\build window[s]          Compatible sync command
-REM   .\build sync --dry-run     Preview files without writing
+REM Usage (Double-click START-WINDOWS.cmd / CMD / PowerShell):
+REM   .\START-WINDOWS              Double-click or run interactive menu
+REM   .\scripts\build              Interactive menu (auto-detect install status)
+REM   .\scripts\build download     Download latest Weasel installer to repo root
+REM   .\scripts\build sync         Sync config\ & deploy to local Weasel
+REM   .\scripts\build window[s]    Compatible sync command
+REM   .\scripts\build sync --dry-run  Preview files without writing
 REM ============================================================================
 
 set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-set "CONFIG_DIR=%SCRIPT_DIR%\config"
+for %%I in ("%SCRIPT_DIR%\..") do set "ROOT_DIR=%%~fI"
+set "CONFIG_DIR=%ROOT_DIR%\config"
+cd /d "%ROOT_DIR%"
 
 set "TARGET="
 set "ACTION="
@@ -124,7 +127,7 @@ if not defined TARGET set "TARGET=windows"
 
 if /I "%TARGET%"=="macos" (
     echo [提示] 当前处于 Windows 系统，无法直接操作 macOS 鼠须管。
-    echo 请在 macOS 终端中运行：./build
+    echo 请在 macOS 访达双击 START-MAC.command，或在终端中运行：./scripts/build
     exit /b 1
 )
 
@@ -265,7 +268,7 @@ REM 查找主目录已有且完整的小狼毫安装包
 REM ============================================================================
 :find_local_installer
 set "LOCAL_INSTALLER="
-for %%F in ("%SCRIPT_DIR%\weasel-*-installer.exe") do (
+for %%F in ("%ROOT_DIR%\weasel-*-installer.exe") do (
     if exist "%%~fF" (
         call :check_valid_exe "%%~fF"
         if !errorlevel! EQU 0 set "LOCAL_INSTALLER=%%~nxF"
@@ -379,7 +382,7 @@ echo       信息来源：%RESOLVED_SOURCE%
 echo       最新版本：%RESOLVED_VER%
 echo       文件名称：%RESOLVED_FILE%
 
-set "DEST_PATH=%SCRIPT_DIR%\%RESOLVED_FILE%"
+set "DEST_PATH=%ROOT_DIR%\%RESOLVED_FILE%"
 set "PART_PATH=%DEST_PATH%.part"
 set "USED_CHANNEL="
 
@@ -455,7 +458,7 @@ echo.
 echo   第 1 步：双击当前文件夹里的 %RESOLVED_FILE%，
 echo            一路点「安装 / 下一步」完成安装。
 echo   第 2 步：安装完成后，桌面右下角任务栏出现「小狼毫」图标即表示装好。
-echo   第 3 步：回到本文件夹再次双击 build.cmd，选择 [2] 同步配置并启用。
+echo   第 3 步：回到主目录再次双击 START-WINDOWS.cmd，选择 [2] 同步配置并启用。
 echo.
 
 if "%INTERACTIVE%"=="1" (
@@ -533,7 +536,7 @@ if not defined WEASEL_DEPLOYER (
         call :download_weasel
         exit /b !errorlevel!
     ) else (
-        echo        你可以运行：.\build download 从国内镜像下载最新安装包，或访问 https://rime.im 手动安装。
+        echo        你可以运行：.\scripts\build download 从国内镜像下载最新安装包，或访问 https://rime.im 手动安装。
         exit /b 1
     )
 )
@@ -740,10 +743,11 @@ exit /b 0
 echo Rime 输入法配置助手（Windows 小狼毫）
 echo.
 echo 用法：
-echo   .\build                           进入交互菜单（或直接双击 build.cmd）
-echo   .\build download                  自动从国内镜像下载最新小狼毫安装包到主目录
-echo   .\build sync [--dry-run]          同步 config\ 配置并刷新小狼毫使其生效
-echo   .\build [window^|windows]          兼容旧版命令，直接同步并部署小狼毫
+echo   .\START-WINDOWS                   双击或运行进入交互菜单（推荐）
+echo   .\scripts\build                   进入交互菜单（支持直接双击 START-WINDOWS.cmd）
+echo   .\scripts\build download          自动从国内镜像下载最新小狼毫安装包到主目录
+echo   .\scripts\build sync [--dry-run]  同步 config\ 配置并刷新小狼毫使其生效
+echo   .\scripts\build [window^|windows]  兼容旧版命令，直接同步并部署小狼毫
 echo.
 echo 可选参数：
 echo   --dry-run, -n                     仅预览将同步的文件，不写入磁盘
