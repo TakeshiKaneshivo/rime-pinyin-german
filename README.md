@@ -1,3 +1,12 @@
+> [!WARNING]
+> **本分支（`fcitx5-legacy`）已停止维护，仅作历史归档保留。**
+>
+> - **适用范围**：早期同时适配 **macOS Fcitx5 + 鼠须管（Squirrel）+ Windows 小狼毫（Weasel）** 的版本，皮肤风格与核心词库思路同源，但**不包含**主分支 `squirrel-weasel` 的新版目录整理、双击启动入口、国内镜像一键下载安装包、万象长句模型与扩展词库（需先自行从 [fcitx5-macos](https://github.com/fcitx-contrib/fcitx5-macos) / [安装包发布页](https://github.com/fcitx-contrib/fcitx5-macos-installer/releases) 等官方渠道装好输入法本体，再在终端执行 `./build`）。
+> - **停更原因**：Fcitx5 在状态提示弹窗上的交互不够智能、缺陷较多，且必须额外创建并常驻独立后台进程（`RimeStatusOSD.app`）配合辅助功能权限才能勉强兜底；虽然 Windows 端的小狼毫（Weasel）同样需要独立的后台状态提示进程（`RimeStatusOSD.exe`），但 Windows 端系统适配很完善、无额外权限摩擦，而 macOS 上鼠须管（Squirrel）原生状态气泡就已足够顺手，因此作者不打算继续适配维护 Fcitx5。
+> - **推荐使用方式**：
+>   - 日常使用 macOS 鼠须管或 Windows 小狼毫，请直接切换到默认主分支 **`squirrel-weasel`**；
+>   - 如果你对 macOS Fcitx5 感兴趣，欢迎自行拉取本分支，结合 `squirrel-weasel` 分支的最新结构与配置（或直接让 AI Coding Agent 对齐 `squirrel-weasel`）继续完善。
+
 # Rime 全套跨平台备份（macOS 鼠须管 + macOS Fcitx5-Rime + Windows 小狼毫）
 
 本目录是可直接迁移/托管 Git 的完整 Rime 用户配置包，已包含 **雾凇拼音（`rime-ice`）词库与方案 + 9 套液态玻璃三端同源皮肤 + 德语字符键 `librime-lua` 插件**，不包含 `build/`、`*.userdb/`、`user.yaml`、`installation.yaml` 等本机缓存文件。
