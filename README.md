@@ -1,36 +1,90 @@
-# Rime 全套跨平台备份（macOS 鼠须管 + Windows 小狼毫）
+# Rime 输入法跨平台配置包（macOS 鼠须管 + Windows 小狼毫）
 
-本目录是可直接迁移/托管 Git 的完整 Rime 用户配置包，已包含 **雾凇拼音（`rime-ice`）词库与方案 + 9 套液态玻璃双端皮肤 + 德语字符键 `librime-lua` 插件**，不包含 `build/`、`*.userdb/`、`user.yaml`、`installation.yaml` 等本机缓存文件。
+本仓库整合了 **macOS 鼠须管（Squirrel）** 与 **Windows 小狼毫（Weasel）** 全套即用配置，包含 **雾凇拼音词库与扩展专业词库 + 9 套液态玻璃双端皮肤 + 万象智能长句模型 + 德语特殊字符键**，并自带一键下载安装包与一键同步脚本。
 
-## 包含内容
-- **全局与方案自定义（双端共用）**：
-  - `default.custom.yaml`：默认雾凇拼音 `rime_ice`、每页 `8` 个候选词、翻页键仅保留 `-` / `=`、新增双端统一简繁切换键 `Control + ,`
-  - `rime_ice.custom.yaml` + `lua/german_keys.lua`：德语字符键插件（快速按两下 `Control` 切换）+ `Control + ,` 跨应用全局简繁切换与延迟提示协作 + **万象中文 N-gram 语法模型**（`wanxiang-lts-zh-hans.gram`，显著提升长句组句与同音消歧；约 `366 MB`，已写入 `.gitignore` 不进 Git，执行 `./build` / `.\build` 时自动检测缓存或断点续传下载并硬链接同步，无网可加 `--skip-gram` 跳过）
-- **液态玻璃皮肤（双端各自读取、共存不冲突）**：
-  - `squirrel.custom.yaml`：macOS 鼠须管 9 套（18 组浅/深自动切换）液态玻璃皮肤，默认 `default`（极净无高亮：无高亮块、编号与文字完全统一，`10/8`）
-  - `weasel.custom.yaml` + `win_osd/`：Windows 小狼毫同源 9 套（18 组浅/深自动切换）液态玻璃皮肤，默认 `default`（极净无高亮、隐藏翻页箭头、无脏边阴影、98% 丝绒磨砂背板、`Noto Sans SC` 11/8pt 纤薄字号）；关闭小狼毫原生带 48px 大图标的状态气泡，改由 Windows 轻量纯文字居中胶囊 `win_osd/RimeStatusOSD.cs`（`build.cmd` 部署时自动零依赖编译，仅 Windows 启用，macOS 零改动）渲染 `简 / 繁 / en / EN / de / DE`
-- **雾凇拼音基础与扩展词库**：`default.yaml`、`rime_ice.*`、`melt_eng.*`、`radical_pinyin.*`、`custom_phrase.txt`、`symbols*.yaml`、`cn_dicts/`（在雾凇基础之上新增 3 字及以上去重精校的 **萌娘百科 `moegirl`**、**现代 IT/编程/AI 术语 `it_tech`**）、`en_dicts/`（新增现代 AI/编程专名 **`en_it`**）、`opencc/`、`lua/`
+## 新电脑 3 步快速上手
 
-## 德语字符键（ÄÖÜß）与状态弹窗规则
-- **切换方式**：快速按两下 **`Control`**（左/右均可，间隔 `350ms` 内，已防 `Ctrl+C` 等组合键误触）
-  - 非德文态（中文/英文）双击 `Control` → 保留当前原始拼音（同 `Shift`）并切入德文态，按大小写弹出 **`de`** / **`DE`**
-  - 德文态下双击 `Control` → 关闭德语四键映射并**保留英文态**，按大小写弹出 **`en`** / **`EN`**
-- **状态弹窗统一显示**：
-  - 切回中文（`Shift` 或从中文 `Caps Lock` 进大写后再按 `Caps Lock` 退回）→ 直接显示当前 **`简`** 或 **`繁`**（不再显示 `中`）
-  - 简繁切换（`Control + ,`，OpenCC `s2t.json` 标准繁体，跨应用全局保持）：
-    - 中文态按下 → 立即切换简↔繁并弹出 **`繁`** / **`简`**（组词中实时刷新候选词）
-    - 英文（`en`/`EN`）或德文（`de`/`DE`）态按下 → 后台静默切换简↔繁（**不弹窗**，保持当前语言态），待切回中文态时自然显示 **`繁`** / **`简`**
-  - 小写英文 / 大写英文 → **`en`** / **`EN`**
-  - 小写德文 / 大写德文（德文态内按 `Caps Lock` 保持德文态切大小写）→ **`de`** / **`DE`**
-- **四键映射**：`[`→`ü/Ü`、`'`→`ä/Ä`、`;`→`ö/Ö`、`-`→`ß/ẞ`（`Caps Lock XOR Shift` 反转大小写，`Ctrl`/`Alt`/`Option`/`Cmd`/`Win` 修饰键透传）
+### 第一步：打开配置助手
+- **Windows**：直接**双击本文件夹里的 `build.cmd`**（或在 PowerShell / CMD 中运行 `.\build`）。
+- **macOS**：在本文件夹打开终端，运行 `./build`。
 
-## 换设备一键恢复（推荐直接跑脚本）
-1. 安装 **macOS 鼠须管（Squirrel 1.0+）** 或 **Windows 小狼毫（Weasel 0.16+）**。
-2. 在本目录打开终端执行：
-   - **macOS**：`./build macos`（或直接 `./build`）
-   - **Windows（PowerShell / CMD）**：`.\build window` 或 `.\build windows`（或直接 `.\build`）
-   - **Windows（Git Bash）**：`./build window`
-   - 加 `--dry-run` 可先预览将同步的文件而不写入磁盘；加 `--skip-gram` 可跳过 N-gram 语法模型下载/同步。
-   - 首次拉取 `wanxiang-lts-zh-hans.gram` 默认优先走 **CNB 国内官方镜像**（`cnb.cool`），失败自动回退 GitHub 官方源；若回退 GitHub 时需加速可加镜像前缀：macOS 执行 `GITHUB_PROXY=https://ghfast.top/ ./build`，Windows CMD 执行 `set GITHUB_PROXY=https://ghfast.top/ && .\build`。
+### 第二步：下载并安装输入法本体（如已安装可跳过）
+1. 在菜单中输入 **`1`** 回车，脚本会自动识别当前电脑系统，从国内加速镜像下载最新版官方安装包到主目录（下载过程会实时显示下载渠道与地址）：
+   - macOS：`Squirrel-x.x.x.pkg`
+   - Windows：`weasel-x.x.x.x-installer.exe`
+2. 下载完成后可按提示直接打开，或双击主目录里的安装包按向导装好输入法。
+   - **macOS 小提示**：若装完后右上角菜单栏未出现「鼠须管」，打开「系统设置 → 键盘 → 输入法」点 `+` 添加「鼠须管」（少数情况需注销重新登录一次）。
 
-脚本会自动检测本机是否已安装鼠须管 / 小狼毫、同步对应平台皮肤与全部雾凇词库/德语插件（**保留本机词频 `*.userdb/` 和 `user.yaml`**），并自动触发重新部署。
+### 第三步：一键同步配置并生效
+1. 安装好输入法后，再次运行脚本，在菜单中输入 **`2`** 回车。
+2. 脚本会自动同步 `config/` 内的全部词库、皮肤、快捷键及智能长句模型，并刷新输入法使其立即生效（**不会清除你原有的个人打字词频**）。
+
+---
+
+## 目录结构
+
+```text
+rime/
+├── build          # macOS / Git Bash 统一入口脚本（交互菜单 + 命令行模式）
+├── build.cmd      # Windows 统一入口脚本（支持直接双击或终端运行）
+├── README.md      # 使用说明
+└── config/        # Rime 全套双端配置与词库目录（双端共享 + 各自皮肤）
+    ├── default.custom.yaml       # 默认雾凇拼音、每页 8 候选、翻页键与简繁快捷键
+    ├── rime_ice.custom.yaml      # 德语键插件 + 万象智能长句模型接入
+    ├── squirrel.custom.yaml      # macOS 鼠须管 9 套液态玻璃皮肤（自动跟随浅/深色）
+    ├── weasel.custom.yaml        # Windows 小狼毫同源 9 套液态玻璃皮肤
+    ├── cn_dicts/                 # 雾凇基础词库 + 萌娘百科 + 现代 IT/AI 术语
+    ├── en_dicts/                 # 英文词库 + 现代编程/AI 专名
+    ├── lua/                      # 德语字符键及增强插件
+    ├── opencc/                   # 简繁与 Emoji 转换词典
+    └── win_osd/                  # Windows 轻量纯文字状态提示条源码 (RimeStatusOSD.cs)
+```
+
+> 本地下载的安装包（`Squirrel-*.pkg`、`weasel-*-installer.exe`）与智能长句模型（`config/wanxiang-lts-zh-hans.gram`，约 366 MB）均已写入 `.gitignore`，不会提交进 Git。
+
+---
+
+## Windows 后台小工具 `RimeStatusOSD.exe` 说明
+
+Windows 端执行同步时，脚本会自动使用系统内置组件编译并启动 `RimeStatusOSD.exe`（已设置开机自启）：
+- **它是做什么的**：替代小狼毫自带带大图标的旧状态气泡，在你切换中/英/繁/德文时，在光标附近显示干净的纯文字小标签（`简` / `繁` / `en` / `EN` / `de` / `DE`）。
+- **资源占用极低**：纯本地离线运行、不联网无广告，内存占用极低（仅约数 MB），几乎不消耗电脑性能。
+- **如果关闭它会怎样**：在任务管理器里结束它，或从开机自启中删掉它，**完全不影响正常打字和所有快捷键**，只是切换语言时屏幕上不再弹出状态小标签；如果想恢复，再运行一次脚本选 `2` 即可。
+
+---
+
+## 常用快捷键与德语字符键（ÄÖÜß）
+
+- **切换中 / 英文**：按一下 **`Shift`**（切回中文直接显示当前 **`简`** 或 **`繁`**）
+- **切换简 / 繁体**：**`Control + ,`**（OpenCC `s2t.json` 标准繁体，跨应用全局保持；英文/德文态按下后台静默切换不弹窗）
+- **德语字符键开关**：快速连按两下 **`Control`**（左/右均可，间隔 `350ms` 内，已防 `Ctrl+C` 等组合键误触）
+  - 非德文态双击 `Control` → 进入德文态，弹出 **`de`** / **`DE`**
+  - 德文态下双击 `Control` → 关闭德语映射并保持英文态，弹出 **`en`** / **`EN`**
+  - 映射键位：`[`→`ü/Ü`、`'`→`ä/Ä`、`;`→`ö/Ö`、`-`→`ß/ẞ`（`Caps Lock XOR Shift` 控制大小写，修饰键透传）
+
+---
+
+## 进阶命令行用法
+
+除无参数交互菜单外，脚本同样支持直接传参，适合自动化或习惯终端操作的用户：
+
+```bash
+# macOS / Git Bash
+./build download              # 仅从国内镜像下载最新安装包到主目录
+./build sync                  # 直接同步配置并刷新生效（兼容 ./build macos）
+./build sync --dry-run        # 仅预览将同步的文件，不写入磁盘
+./build sync --skip-gram      # 跳过约 366 MB 的智能长句模型（无网快速同步）
+
+# Windows PowerShell / CMD
+.\build download              # 仅从国内镜像下载最新小狼毫安装包到主目录
+.\build sync                  # 直接同步配置并部署（兼容 .\build window）
+.\build sync --dry-run        # 仅预览将同步的文件
+.\build sync --skip-gram      # 跳过智能长句模型
+```
+
+### 下载源与代理说明
+- **安装包**：默认按顺序尝试国内加速镜像（`cdn.gh-proxy.org` → `hk.gh-proxy.org` → `gh-proxy.com`），均失败时自动回退 GitHub 官方源；下载后自动校验文件体积与二进制头（`.pkg` 验 `xar!`，`.exe` 验 `MZ`）。
+- **智能长句模型（`wanxiang-lts-zh-hans.gram`）**：优先走 **CNB 国内官方镜像（`cnb.cool`）**，失败后自动回退国内加速镜像与 GitHub 官方源，支持断点续传并默认同卷硬链接节省空间。
+- **自定义代理前缀**：如需指定自己的 GitHub 加速前缀，可设置环境变量 `GITHUB_PROXY`：
+  - macOS：`GITHUB_PROXY=https://gh-proxy.com/ ./build download`
+  - Windows CMD：`set GITHUB_PROXY=https://gh-proxy.com/ && .\build download`

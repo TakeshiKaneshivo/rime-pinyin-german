@@ -2,43 +2,71 @@
 set -euo pipefail
 
 # ============================================================================
-# Rime Cross-Platform Sync & Deploy Script (macOS Squirrel / Windows Weasel)
+# Rime Cross-Platform Installer & Sync Script (macOS Squirrel / Windows Weasel)
 # Usage:
-#   ./build macos            # Sync & deploy to macOS Squirrel
-#   ./build window[s]        # Sync & deploy to Windows Weasel (via Git Bash)
-#   ./build                  # Auto-detect current OS
-#   ./build macos --dry-run  # Preview files without writing
+#   ./build                  # Interactive menu (auto-detect OS & status)
+#   ./build download         # Download latest installer to repo root
+#   ./build sync             # Sync config/ & deploy to local Rime
+#   ./build macos            # Sync & deploy to macOS Squirrel (compatible)
+#   ./build window[s]        # Forward to Windows build.cmd (Git Bash)
+#   ./build sync --dry-run   # Preview sync files without writing
 # ============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_DIR="$SCRIPT_DIR/config"
 
 DRY_RUN=0
 SKIP_GRAM=0
 TARGET=""
+ACTION=""
+INTERACTIVE=0
 
 GRAM_FILE="wanxiang-lts-zh-hans.gram"
 GRAM_MIN_BYTES=100000000
 GRAM_CNB_URL="https://cnb.cool/amzxyz/rime-wanxiang/-/releases/download/model/${GRAM_FILE}"
 GRAM_GH_URL="https://github.com/amzxyz/RIME-LMDG/releases/download/LTS/${GRAM_FILE}"
 
+SQUIRREL_API_URL="https://api.github.com/repos/rime/squirrel/releases/latest"
+RIME_DOWNLOAD_PAGE="https://rime.im/download/"
+PKG_MIN_BYTES=1048576
+
+MIRROR_NAMES=(
+  "国内加速镜像 1（cdn.gh-proxy.org）"
+  "香港加速镜像 2（hk.gh-proxy.org）"
+  "国内加速镜像 3（gh-proxy.com）"
+)
+MIRROR_PREFIXES=(
+  "https://cdn.gh-proxy.org/"
+  "https://hk.gh-proxy.org/"
+  "https://gh-proxy.com/"
+)
+
+SQUIRREL_APP=""
+SQUIRREL_VERSION=""
+RESOLVED_VER=""
+RESOLVED_FILE=""
+RESOLVED_GH_URL=""
+RESOLVED_SOURCE=""
+
 usage() {
   cat <<'EOF'
-Rime 配置一键同步与部署脚本（支持 macOS 鼠须管 / Windows 小狼毫）
+Rime 输入法配置助手（支持 macOS 鼠须管 / Windows 小狼毫）
 
 用法：
-  ./build [macos|window|windows] [--dry-run] [--skip-gram]
+  ./build                           进入交互菜单（推荐，按屏幕提示选择即可）
+  ./build download                  自动从国内镜像下载最新安装包到主目录
+  ./build sync [--dry-run]          同步 config/ 配置并刷新输入法使其生效
+  ./build [macos|window|windows]    兼容旧版命令，直接同步对应系统配置
 
-示例：
-  ./build                   自动识别当前系统并同步部署（含万象 N-gram 语法模型）
-  ./build macos             检查本机鼠须管 (Squirrel)，同步配置并重新部署
-  ./build window            在 Windows (Git Bash) 下检查小狼毫并同步部署
-  ./build macos --dry-run   仅预览将同步的文件，不写入磁盘
-  ./build --skip-gram       跳过 N-gram 语法模型下载/同步（无网快速部署）
+可选参数：
+  --dry-run, -n                     仅预览将同步的文件，不写入磁盘
+  --skip-gram                       跳过智能长句词库（约 366 MB）下载与同步
+  -h, --help                        显示本帮助信息
 
-环境变量：
-  GITHUB_PROXY=<prefix>     下载 wanxiang-lts-zh-hans.gram 时的 GitHub 代理前缀（例如 https://ghfast.top/）
+环境变量（进阶）：
+  GITHUB_PROXY=<prefix>             自定义 GitHub 下载加速前缀（如 https://cdn.gh-proxy.org/）
 
-提示：Windows CMD / PowerShell 请直接执行 .\build window 或 .\build windows（自动调用 build.cmd）
+提示：Windows 下可直接双击 build.cmd，或在 PowerShell / CMD 中执行 .\build
 EOF
 }
 
@@ -54,15 +82,27 @@ for arg in "$@"; do
     --skip-gram)
       SKIP_GRAM=1
       ;;
+    menu)
+      ACTION="menu"
+      ;;
+    download|dl|install)
+      ACTION="download"
+      ;;
+    sync|deploy)
+      ACTION="sync"
+      ;;
     macos|mac|darwin|squirrel)
       TARGET="macos"
+      [ -z "$ACTION" ] && ACTION="sync"
       ;;
     window|windows|win|weasel)
       TARGET="windows"
+      [ -z "$ACTION" ] && ACTION="sync"
       ;;
     *)
-      echo "[错误] 未知参数：$arg" >&2
-      usage
+      echo "[提示] 无法识别参数：$arg" >&2
+      echo "" >&2
+      usage >&2
       exit 1
       ;;
   esac
@@ -74,10 +114,21 @@ if [ -z "$TARGET" ]; then
     Darwin) TARGET="macos" ;;
     MINGW*|MSYS*|CYGWIN*) TARGET="windows" ;;
     *)
-      echo "[错误] 无法自动识别当前系统 ($UNAME_S)，请显式指定 macos 或 windows。" >&2
+      echo "[提示] 无法自动识别当前系统 ($UNAME_S)，请指定 macos 或 windows。" >&2
       exit 1
       ;;
   esac
+fi
+
+if [ -z "$ACTION" ]; then
+  if [ "$DRY_RUN" -eq 1 ] || [ "$SKIP_GRAM" -eq 1 ]; then
+    ACTION="sync"
+  else
+    ACTION="menu"
+    INTERACTIVE=1
+  fi
+elif [ "$ACTION" = "menu" ]; then
+  INTERACTIVE=1
 fi
 
 file_size_bytes() {
@@ -89,15 +140,268 @@ file_size_bytes() {
   stat -f%z "$p" 2>/dev/null || stat -c%s "$p" 2>/dev/null || wc -c < "$p" | tr -d ' '
 }
 
+normalize_proxy() {
+  local p="$1"
+  if [ -n "$p" ] && [ "${p%/}" = "$p" ]; then
+    p="${p}/"
+  fi
+  printf '%s' "$p"
+}
+
+is_valid_pkg() {
+  local p="$1"
+  [ -f "$p" ] || return 1
+  local sz
+  sz="$(file_size_bytes "$p")"
+  [ "$sz" -ge "$PKG_MIN_BYTES" ] || return 1
+  local magic
+  magic="$(LC_ALL=C head -c 4 "$p" 2>/dev/null || true)"
+  [ "$magic" = "xar!" ]
+}
+
+detect_macos_squirrel() {
+  SQUIRREL_APP=""
+  SQUIRREL_VERSION=""
+  if [ -d "/Library/Input Methods/Squirrel.app" ]; then
+    SQUIRREL_APP="/Library/Input Methods/Squirrel.app"
+  elif [ -d "$HOME/Library/Input Methods/Squirrel.app" ]; then
+    SQUIRREL_APP="$HOME/Library/Input Methods/Squirrel.app"
+  fi
+
+  if [ -n "$SQUIRREL_APP" ] && command -v defaults >/dev/null 2>&1; then
+    SQUIRREL_VERSION="$(defaults read "$SQUIRREL_APP/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || defaults read "$SQUIRREL_APP/Contents/Info.plist" CFBundleVersion 2>/dev/null || echo "")"
+  fi
+}
+
+find_local_pkg() {
+  local latest=""
+  local f
+  for f in "$SCRIPT_DIR"/Squirrel-*.pkg; do
+    if [ -f "$f" ] && is_valid_pkg "$f"; then
+      latest="$(basename "$f")"
+    fi
+  done
+  printf '%s' "$latest"
+}
+
+resolve_squirrel_latest() {
+  RESOLVED_VER=""
+  RESOLVED_FILE=""
+  RESOLVED_GH_URL=""
+  RESOLVED_SOURCE=""
+
+  local body="" url=""
+
+  # 1. 优先查询 GitHub 官方 Releases API
+  body="$(curl -fsSL --connect-timeout 8 --max-time 15 -H "User-Agent: rime-sync-helper" "$SQUIRREL_API_URL" 2>/dev/null || true)"
+  if [ -n "$body" ]; then
+    url="$(printf '%s\n' "$body" | grep -Eo 'https://github\.com/rime/squirrel/releases/download/[^"]+/Squirrel-[^"]+\.pkg' | head -n 1 || true)"
+    if [ -n "$url" ]; then
+      RESOLVED_GH_URL="$url"
+      RESOLVED_SOURCE="GitHub 官方发布接口（api.github.com）"
+    fi
+  fi
+
+  # 2. 回退至 Rime 官网下载页（国内直连无 API 限流）
+  if [ -z "$RESOLVED_GH_URL" ]; then
+    body="$(curl -fsSL --connect-timeout 10 --max-time 15 -H "User-Agent: Mozilla/5.0" "$RIME_DOWNLOAD_PAGE" 2>/dev/null || true)"
+    if [ -n "$body" ]; then
+      url="$(printf '%s\n' "$body" | grep -Eo 'https://github\.com/rime/squirrel/releases/download/[^"<> ]+/Squirrel-[^"<> ]+\.pkg' | sort -V | tail -n 1 || true)"
+      if [ -n "$url" ]; then
+        RESOLVED_GH_URL="$url"
+        RESOLVED_SOURCE="Rime 官网下载页（rime.im）"
+      fi
+    fi
+  fi
+
+  # 3. 再次回退：经国内镜像读取最新 Release 页面
+  if [ -z "$RESOLVED_GH_URL" ]; then
+    local prefix
+    for prefix in "${MIRROR_PREFIXES[@]}"; do
+      body="$(curl -fsSL --connect-timeout 8 --max-time 15 -H "User-Agent: Mozilla/5.0" "${prefix}https://github.com/rime/squirrel/releases/latest" 2>/dev/null || true)"
+      if [ -n "$body" ]; then
+        local tag
+        tag="$(printf '%s\n' "$body" | grep -Eo 'rime/squirrel/releases/tag/[0-9A-Za-z._-]+' | head -n 1 | sed 's|.*/||' || true)"
+        if [ -n "$tag" ]; then
+          RESOLVED_GH_URL="https://github.com/rime/squirrel/releases/download/${tag}/Squirrel-${tag}.pkg"
+          RESOLVED_SOURCE="国内镜像版本查询（${prefix#https://}）"
+          break
+        fi
+      fi
+    done
+  fi
+
+  if [ -z "$RESOLVED_GH_URL" ]; then
+    return 1
+  fi
+
+  RESOLVED_FILE="${RESOLVED_GH_URL##*/}"
+  RESOLVED_VER="$(printf '%s' "$RESOLVED_GH_URL" | sed -E 's|.*/releases/download/([^/]+)/.*|\1|')"
+  return 0
+}
+
+download_macos_installer() {
+  if [ "$UNAME_S" != "Darwin" ]; then
+    echo "[提示] 当前系统不是 macOS ($UNAME_S)，无法下载 macOS 鼠须管安装包。" >&2
+    return 1
+  fi
+
+  echo ""
+  echo "[1/2] 正在查询最新版 鼠须管（Squirrel）信息..."
+  if ! resolve_squirrel_latest; then
+    echo "[提示] 暂时无法获取最新版本信息，可能是当前网络不稳定。" >&2
+    echo "" >&2
+    echo "你可以选择下面任意一种方式：" >&2
+    echo "  方式 1：稍后重新选 [1] 再试一次。" >&2
+    echo "  方式 2：用浏览器访问 https://rime.im 手动下载安装，装好后回来选 [2] 同步配置。" >&2
+    return 1
+  fi
+
+  echo "      信息来源：$RESOLVED_SOURCE"
+  echo "      最新版本：$RESOLVED_VER"
+  echo "      文件名称：$RESOLVED_FILE"
+
+  local dest_path="$SCRIPT_DIR/$RESOLVED_FILE"
+  local part_path="${dest_path}.part"
+  local used_channel=""
+
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo ""
+    echo "[预览模式] 将按以下顺序尝试下载 $RESOLVED_FILE 到主目录："
+    if [ -n "${GITHUB_PROXY:-}" ]; then
+      local up
+      up="$(normalize_proxy "$GITHUB_PROXY")"
+      echo "  - 自定义加速源：${up}${RESOLVED_GH_URL}"
+    fi
+    local i
+    for ((i = 0; i < ${#MIRROR_PREFIXES[@]}; i++)); do
+      echo "  - ${MIRROR_NAMES[$i]}：${MIRROR_PREFIXES[$i]}${RESOLVED_GH_URL}"
+    done
+    echo "  - GitHub 官方源（github.com）：${RESOLVED_GH_URL}"
+    return 0
+  fi
+
+  if is_valid_pkg "$dest_path"; then
+    local exist_mb=$(( $(file_size_bytes "$dest_path") / 1024 / 1024 ))
+    echo ""
+    echo "[提示] 当前文件夹已经存在最新版 ${RESOLVED_FILE}（约 ${exist_mb} MB，已校验完整），无需重复下载。"
+    used_channel="本地已缓存"
+  else
+    rm -f "$dest_path"
+    echo ""
+    echo "[2/2] 正在下载安装包到当前文件夹（支持断点续传，请勿关闭窗口）..."
+
+    local -a ch_names=()
+    local -a ch_urls=()
+
+    if [ -n "${GITHUB_PROXY:-}" ]; then
+      local user_proxy
+      user_proxy="$(normalize_proxy "$GITHUB_PROXY")"
+      ch_names+=("自定义加速源（GITHUB_PROXY）")
+      ch_urls+=("${user_proxy}${RESOLVED_GH_URL}")
+    fi
+
+    local i
+    for ((i = 0; i < ${#MIRROR_PREFIXES[@]}; i++)); do
+      ch_names+=("${MIRROR_NAMES[$i]}")
+      ch_urls+=("${MIRROR_PREFIXES[$i]}${RESOLVED_GH_URL}")
+    done
+
+    ch_names+=("GitHub 官方源（github.com）")
+    ch_urls+=("${RESOLVED_GH_URL}")
+
+    local downloaded=0
+    local idx curl_rc
+    for ((idx = 0; idx < ${#ch_urls[@]}; idx++)); do
+      local ch_name="${ch_names[$idx]}"
+      local ch_url="${ch_urls[$idx]}"
+
+      # 若上次残留的 .part 文件头不是有效 xar!，先清理避免断点续传污染
+      if [ -f "$part_path" ]; then
+        local part_magic
+        part_magic="$(LC_ALL=C head -c 4 "$part_path" 2>/dev/null || true)"
+        if [ "$part_magic" != "xar!" ]; then
+          rm -f "$part_path"
+        fi
+      fi
+
+      echo "      下载渠道：$ch_name"
+      echo "      下载地址：$ch_url"
+      curl -fL --progress-bar --connect-timeout 12 --max-time 300 -C - -o "$part_path" "$ch_url" && curl_rc=0 || curl_rc=$?
+
+      if [ "$curl_rc" -eq 0 ] && is_valid_pkg "$part_path"; then
+        mv -f "$part_path" "$dest_path"
+        used_channel="$ch_name"
+        downloaded=1
+        break
+      fi
+
+      if [ "$curl_rc" -eq 33 ] || [ "$curl_rc" -eq 0 ]; then
+        rm -f "$part_path"
+      fi
+
+      if [ $((idx + 1)) -lt ${#ch_urls[@]} ]; then
+        echo "      [提示] ${ch_name} 响应较慢或校验未通过，自动切换下一线路..."
+      fi
+    done
+
+    if [ "$downloaded" -ne 1 ]; then
+      echo "" >&2
+      echo "[提示] 尝试了国内加速镜像与官方源均未能下载成功，可能是当前网络受限或波动。" >&2
+      echo "" >&2
+      echo "你可以选择下面任意一种方式：" >&2
+      echo "  方式 1：稍后重新选 [1] 再试（已下载的部分会自动续传，不会白下）。" >&2
+      echo "  方式 2：直接用浏览器访问 https://rime.im 手动下载安装，" >&2
+      echo "          装好后回来选 [2] 同步配置即可。" >&2
+      echo "  （进阶用户：可先设置环境变量 GITHUB_PROXY 指定自定义加速前缀后重试）" >&2
+      return 1
+    fi
+  fi
+
+  echo ""
+  echo "=================================================="
+  echo "  下载完成！安装包已保存在当前文件夹："
+  echo "  文件名称：${RESOLVED_FILE}"
+  echo "  下载来源：${used_channel}"
+  echo "=================================================="
+  echo "  接下来请按下面 3 步操作："
+  echo ""
+  echo "  第 1 步：双击当前文件夹里的 ${RESOLVED_FILE}，按屏幕提示完成安装。"
+  echo "  第 2 步：装好后如果右上角输入法列表里还没看到「鼠须管」，请打开"
+  echo "           「系统设置 → 键盘 → 输入法」点 + 添加「鼠须管」"
+  echo "           （极少数情况需注销并重新登录电脑一次）。"
+  echo "  第 3 步：确认装好后，回到这里再次运行脚本，选择 [2] 同步配置并启用。"
+  echo ""
+
+  if [ "$INTERACTIVE" -eq 1 ]; then
+    local open_ans=""
+    printf "是否立即为你打开安装包？[y/N]："
+    read -r open_ans || true
+    case "$open_ans" in
+      y|Y|yes|YES)
+        echo "正在打开 ${RESOLVED_FILE}，请按弹出的安装向导完成安装..."
+        open "$dest_path" 2>/dev/null || true
+        ;;
+      *)
+        echo "好的，安装包已留在当前文件夹，你可以随时双击安装。"
+        ;;
+    esac
+  fi
+
+  return 0
+}
+
 sync_gram_model() {
   local target_dir="$1"
-  local src_gram="$SCRIPT_DIR/$GRAM_FILE"
+  local src_gram="$CONFIG_DIR/$GRAM_FILE"
   local dst_gram="$target_dir/$GRAM_FILE"
 
   if [ "$SKIP_GRAM" -eq 1 ]; then
-    echo "[语法模型] 已指定 --skip-gram，跳过 $GRAM_FILE 同步。"
+    echo "[2/3] 已指定跳过智能长句联想词库（$GRAM_FILE）。"
     return 0
   fi
+
+  echo "[2/3] 正在准备智能长句联想词库（$GRAM_FILE，约 366 MB）..."
 
   local src_size dst_size
   src_size="$(file_size_bytes "$src_gram")"
@@ -105,106 +409,127 @@ sync_gram_model() {
 
   if [ "$src_size" -lt "$GRAM_MIN_BYTES" ]; then
     if [ "$dst_size" -ge "$GRAM_MIN_BYTES" ]; then
-      echo "[语法模型] 目标目录已存在有效的 $GRAM_FILE（$((dst_size / 1024 / 1024)) MB），保留现有文件。"
+      echo "      已就绪：目标目录已有完整词库（约 $((dst_size / 1024 / 1024)) MB），直接复用。"
       return 0
     fi
 
-    local proxy="${GITHUB_PROXY:-}"
-    if [ -n "$proxy" ] && [ "${proxy%/}" = "$proxy" ]; then
-      proxy="${proxy}/"
-    fi
-    local gh_url="${proxy}${GRAM_GH_URL}"
-    local cnb_part="${src_gram}.cnb.part"
-    local gh_part="${src_gram}.gh.part"
-    local downloaded=0
-    local curl_rc=0
+    echo "      本地暂无该词库，正在自动下载（支持断点续传，请稍候）..."
 
-    echo "[语法模型] 本地未找到 $GRAM_FILE，优先尝试 CNB 国内官方镜像（约 366 MB，支持断点续传）..."
-    echo "           来源：$GRAM_CNB_URL"
-    curl -fL --progress-bar --connect-timeout 15 --max-time 600 -C - -o "$cnb_part" "$GRAM_CNB_URL" && curl_rc=0 || curl_rc=$?
-    if [ "$curl_rc" -eq 0 ]; then
-      local part_size
-      part_size="$(file_size_bytes "$cnb_part")"
-      if [ "$part_size" -ge "$GRAM_MIN_BYTES" ]; then
-        mv -f "$cnb_part" "$src_gram"
-        rm -f "$gh_part" "${src_gram}.part"
-        src_size="$part_size"
-        downloaded=1
-        echo "[语法模型] 下载完成（CNB 镜像）：$src_gram（$((src_size / 1024 / 1024)) MB）"
-      else
-        rm -f "$cnb_part"
-      fi
-    elif [ "$curl_rc" -eq 33 ]; then
-      rm -f "$cnb_part"
+    local -a g_names=("CNB 国内官方镜像（cnb.cool）")
+    local -a g_urls=("$GRAM_CNB_URL")
+    local -a g_parts=("${src_gram}.cnb.part")
+
+    if [ -n "${GITHUB_PROXY:-}" ]; then
+      local up
+      up="$(normalize_proxy "$GITHUB_PROXY")"
+      g_names+=("自定义加速源（GITHUB_PROXY）")
+      g_urls+=("${up}${GRAM_GH_URL}")
+      g_parts+=("${src_gram}.gh.part")
     fi
 
-    if [ "$downloaded" -ne 1 ]; then
-      echo "[语法模型] CNB 镜像未成功，自动回退 GitHub 官方源..."
-      echo "           来源：$gh_url"
-      curl -fL --progress-bar --connect-timeout 20 --max-time 600 -C - -o "$gh_part" "$gh_url" && curl_rc=0 || curl_rc=$?
+    g_names+=(
+      "${MIRROR_NAMES[0]}"
+      "${MIRROR_NAMES[1]}"
+      "GitHub 官方源（github.com）"
+    )
+    g_urls+=(
+      "${MIRROR_PREFIXES[0]}${GRAM_GH_URL}"
+      "${MIRROR_PREFIXES[1]}${GRAM_GH_URL}"
+      "${GRAM_GH_URL}"
+    )
+    g_parts+=(
+      "${src_gram}.gh.part"
+      "${src_gram}.gh.part"
+      "${src_gram}.gh.part"
+    )
+
+    local downloaded=0 idx curl_rc
+    for ((idx = 0; idx < ${#g_urls[@]}; idx++)); do
+      local g_name="${g_names[$idx]}"
+      local g_url="${g_urls[$idx]}"
+      local g_part="${g_parts[$idx]}"
+
+      echo "      下载渠道：$g_name"
+      echo "      下载地址：$g_url"
+      curl -fL --progress-bar --connect-timeout 15 --max-time 600 -C - -o "$g_part" "$g_url" && curl_rc=0 || curl_rc=$?
       if [ "$curl_rc" -eq 0 ]; then
         local part_size
-        part_size="$(file_size_bytes "$gh_part")"
+        part_size="$(file_size_bytes "$g_part")"
         if [ "$part_size" -ge "$GRAM_MIN_BYTES" ]; then
-          mv -f "$gh_part" "$src_gram"
-          rm -f "$cnb_part" "${src_gram}.part"
+          mv -f "$g_part" "$src_gram"
+          rm -f "${src_gram}.cnb.part" "${src_gram}.gh.part" "${src_gram}.part"
           src_size="$part_size"
           downloaded=1
-          echo "[语法模型] 下载完成（GitHub 官方源）：$src_gram（$((src_size / 1024 / 1024)) MB）"
+          echo "      下载完成（来源：$g_name，约 $((src_size / 1024 / 1024)) MB）。"
+          break
         else
-          rm -f "$gh_part"
+          rm -f "$g_part"
         fi
       elif [ "$curl_rc" -eq 33 ]; then
-        rm -f "$gh_part"
+        rm -f "$g_part"
       fi
-    fi
+
+      if [ $((idx + 1)) -lt ${#g_urls[@]} ]; then
+        echo "      [提示] ${g_name} 连接较慢或失败，自动切换下一线路..."
+      fi
+    done
 
     if [ "$downloaded" -ne 1 ]; then
-      echo "[警告] 自动下载 $GRAM_FILE 失败（已保留未完成的 .part 断点，可重试或设置 GITHUB_PROXY=https://ghfast.top/，亦可加 --skip-gram 跳过；不影响常规打字）。" >&2
+      echo "      [提示] 网络较慢暂未下完智能长句词库，不影响日常打字，下次再选一次 [2] 会自动续传补全。" >&2
       return 0
     fi
   fi
 
-  # 优先同卷硬链接以节省 366 MB 空间（.gram 为只读 mmap 文件），跨卷自动回退复制
+  # 优先同卷硬链接节省约 366 MB 空间，跨卷自动回退复制
   if [ -f "$dst_gram" ] && [ "$src_gram" -ef "$dst_gram" ]; then
-    echo "[语法模型] $GRAM_FILE 已通过硬链接同步至 $target_dir（$((src_size / 1024 / 1024)) MB）。"
+    echo "      已就绪：直接使用本地文件（约 $((src_size / 1024 / 1024)) MB，不占双倍磁盘空间）。"
   elif ln -f "$src_gram" "$dst_gram" 2>/dev/null; then
-    echo "[语法模型] 已硬链接 $GRAM_FILE → $dst_gram（$((src_size / 1024 / 1024)) MB，不占双倍空间）。"
+    echo "      已就绪：已关联到输入法目录（约 $((src_size / 1024 / 1024)) MB，不占双倍磁盘空间）。"
   else
     cp -f "$src_gram" "$dst_gram"
-    echo "[语法模型] 已复制 $GRAM_FILE → $dst_gram（$((src_size / 1024 / 1024)) MB）。"
+    echo "      已就绪：已复制到输入法目录（约 $((src_size / 1024 / 1024)) MB）。"
   fi
 }
 
 sync_macos() {
   if [ "$UNAME_S" != "Darwin" ]; then
-    echo "[错误] 当前系统不是 macOS ($UNAME_S)，无法部署到 macOS 鼠须管。" >&2
-    exit 1
+    echo "[提示] 当前系统不是 macOS ($UNAME_S)，无法部署到 macOS 鼠须管。" >&2
+    return 1
   fi
 
-  local squirrel_app=""
-  if [ -d "/Library/Input Methods/Squirrel.app" ]; then
-    squirrel_app="/Library/Input Methods/Squirrel.app"
-  elif [ -d "$HOME/Library/Input Methods/Squirrel.app" ]; then
-    squirrel_app="$HOME/Library/Input Methods/Squirrel.app"
+  if [ ! -d "$CONFIG_DIR" ]; then
+    echo "[提示] 未找到配置目录：$CONFIG_DIR，请确认目录完整后再运行。" >&2
+    return 1
   fi
 
-  if [ -z "$squirrel_app" ]; then
-    echo "[未检测到鼠须管] 未找到 Squirrel.app（已检查 /Library/Input Methods/ 与 ~/Library/Input Methods/）。" >&2
-    echo "请先安装鼠须管：https://rime.im  或执行：brew install --cask squirrel" >&2
-    exit 1
-  fi
+  detect_macos_squirrel
 
-  local version="unknown"
-  if command -v defaults >/dev/null 2>&1; then
-    version="$(defaults read "$squirrel_app/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || defaults read "$squirrel_app/Contents/Info.plist" CFBundleVersion 2>/dev/null || echo unknown)"
+  if [ -z "$SQUIRREL_APP" ]; then
+    echo ""
+    echo "[提示] 还没在你的电脑上检测到「鼠须管」输入法，暂时无法同步配置。"
+    echo "       需要先安装输入法本体，再回来把配置同步进去。"
+    if [ "$INTERACTIVE" -eq 1 ]; then
+      local dl_ans=""
+      echo ""
+      printf "是否现在帮你从国内镜像下载最新安装包？[Y/n]："
+      read -r dl_ans || true
+      case "$dl_ans" in
+        n|N|no|NO)
+          echo "好的，稍后你可以随时回来选 [1] 下载安装包。"
+          return 0
+          ;;
+        *)
+          download_macos_installer
+          return $?
+          ;;
+      esac
+    else
+      echo "       你可以运行：./build download  从国内镜像下载最新安装包，或访问 https://rime.im 手动安装。" >&2
+      return 1
+    fi
   fi
 
   local target_dir="$HOME/Library/Rime"
-  echo "[检测成功] 已找到鼠须管 Squirrel ($version)：$squirrel_app"
-  echo "[源目录]   $SCRIPT_DIR"
-  echo "[目标目录] $target_dir"
-
   local files=(
     "default.yaml"
     "default.custom.yaml"
@@ -229,70 +554,179 @@ sync_macos() {
 
   if [ "$DRY_RUN" -eq 1 ]; then
     echo ""
-    echo "[Dry Run] 以下文件与目录将被同步到 $target_dir（不改动 user.yaml / installation.yaml / *.userdb）："
+    echo "[预览模式] 检测到鼠须管 Squirrel (${SQUIRREL_VERSION:-unknown})：$SQUIRREL_APP"
+    echo "[预览模式] 配置来源：$CONFIG_DIR"
+    echo "[预览模式] 同步目标：$target_dir"
+    echo "[预览模式] 以下文件与文件夹将被同步（保留你的个人词频与本机设置）："
+    local f d
     for f in "${files[@]}"; do
-      [ -f "$SCRIPT_DIR/$f" ] && echo "  FILE  $f"
+      [ -f "$CONFIG_DIR/$f" ] && echo "  FILE  $f"
     done
     for d in "${dirs[@]}"; do
-      [ -d "$SCRIPT_DIR/$d" ] && echo "  DIR   $d/"
+      [ -d "$CONFIG_DIR/$d" ] && echo "  DIR   $d/"
     done
     if [ "$SKIP_GRAM" -eq 1 ]; then
       echo "  SKIP  $GRAM_FILE（已指定 --skip-gram）"
-    elif [ "$(file_size_bytes "$SCRIPT_DIR/$GRAM_FILE")" -ge "$GRAM_MIN_BYTES" ]; then
-      echo "  GRAM  $GRAM_FILE（使用本地缓存，硬链接/同步到 $target_dir）"
+    elif [ "$(file_size_bytes "$CONFIG_DIR/$GRAM_FILE")" -ge "$GRAM_MIN_BYTES" ]; then
+      echo "  GRAM  $GRAM_FILE（使用 config/ 本地缓存，免下载）"
     elif [ "$(file_size_bytes "$target_dir/$GRAM_FILE")" -ge "$GRAM_MIN_BYTES" ]; then
       echo "  GRAM  $GRAM_FILE（目标目录已存在，直接复用）"
     else
-      echo "  GRAM  $GRAM_FILE（将优先从 CNB 国内官方镜像下载约 366 MB，失败自动回退 GitHub）"
+      echo "  GRAM  $GRAM_FILE（将优先从 CNB 国内官方镜像下载约 366 MB，失败自动回退国内加速/GitHub）"
     fi
-    echo "[Dry Run] 随后将执行 rime_deployer --build 与 Squirrel --reload。"
-    exit 0
+    echo "[预览模式] 随后将自动刷新并重新加载鼠须管配置。"
+    return 0
   fi
+
+  echo ""
+  echo "开始同步配置，整个过程只需几秒到几十秒（不会影响你的个人打字词频）："
+  echo ""
+  echo "[1/3] 正在复制词库、皮肤和快捷键配置..."
 
   mkdir -p "$target_dir"
 
-  local copied_files=0
+  local copied_files=0 f
   for f in "${files[@]}"; do
-    if [ -f "$SCRIPT_DIR/$f" ]; then
-      cp -f "$SCRIPT_DIR/$f" "$target_dir/$f"
+    if [ -f "$CONFIG_DIR/$f" ]; then
+      cp -f "$CONFIG_DIR/$f" "$target_dir/$f"
       copied_files=$((copied_files + 1))
     fi
   done
 
-  local copied_dirs=0
+  local copied_dirs=0 d
   for d in "${dirs[@]}"; do
-    if [ -d "$SCRIPT_DIR/$d" ]; then
+    if [ -d "$CONFIG_DIR/$d" ]; then
       mkdir -p "$target_dir/$d"
       if command -v rsync >/dev/null 2>&1; then
-        rsync -a --delete --exclude '.DS_Store' "$SCRIPT_DIR/$d/" "$target_dir/$d/"
+        rsync -a --delete --exclude '.DS_Store' "$CONFIG_DIR/$d/" "$target_dir/$d/"
       else
         rm -rf "$target_dir/$d"
-        cp -R "$SCRIPT_DIR/$d" "$target_dir/$d"
+        cp -R "$CONFIG_DIR/$d" "$target_dir/$d"
       fi
       copied_dirs=$((copied_dirs + 1))
     fi
   done
 
-  echo "[同步完成] 已同步 ${copied_files} 个配置文件与 ${copied_dirs} 个资源目录（已保留本机词频与 user.yaml）。"
-  sync_gram_model "$target_dir"
+  echo "      完成（已同步 ${copied_files} 个配置文件与 ${copied_dirs} 个词库/插件文件夹）。"
+  echo ""
 
-  local deployer="$squirrel_app/Contents/MacOS/rime_deployer"
-  local squirrel_bin="$squirrel_app/Contents/MacOS/Squirrel"
-  local shared_dir="$squirrel_app/Contents/SharedSupport"
+  sync_gram_model "$target_dir"
+  echo ""
+
+  echo "[3/3] 正在应用配置并刷新输入法使其生效..."
+  local deployer="$SQUIRREL_APP/Contents/MacOS/rime_deployer"
+  local squirrel_bin="$SQUIRREL_APP/Contents/MacOS/Squirrel"
+  local shared_dir="$SQUIRREL_APP/Contents/SharedSupport"
 
   if [ -x "$deployer" ]; then
-    echo "[正在编译] 运行 rime_deployer --build ..."
-    "$deployer" --build "$target_dir" "$shared_dir"
+    "$deployer" --build "$target_dir" "$shared_dir" >/dev/null 2>&1 || "$deployer" --build "$target_dir" "$shared_dir"
   fi
   if [ -x "$squirrel_bin" ]; then
-    echo "[正在重载] 通知鼠须管重新加载配置 ..."
-    "$squirrel_bin" --reload
+    "$squirrel_bin" --reload >/dev/null 2>&1 || "$squirrel_bin" --reload
   fi
 
-  echo "[全部完成] macOS 鼠须管配置已同步并生效。"
+  echo ""
+  echo "=================================================="
+  echo "  全部完成！输入法配置已生效，现在可以直接打字了。"
+  echo "=================================================="
+  echo "  常用快捷键备忘："
+  echo "    · 切换中 / 英文 ：按一下 Shift"
+  echo "    · 切换简 / 繁体 ：按 Control + ,"
+  echo "    · 德语特殊字符  ：快速连按两下 Control 开启 / 关闭"
+  echo ""
+  echo "  小提示：若刚切换过去还没看到新皮肤，在顶部输入法菜单点一次「重新部署」即可。"
+  return 0
 }
 
-sync_windows() {
+show_menu_macos() {
+  while true; do
+    detect_macos_squirrel
+    local local_pkg
+    local_pkg="$(find_local_pkg)"
+    local default_choice="1"
+
+    echo ""
+    echo "=================================================="
+    echo "          Rime 输入法配置助手（macOS 鼠须管）"
+    echo "=================================================="
+    if [ -n "$SQUIRREL_APP" ]; then
+      default_choice="2"
+      if [ -n "$SQUIRREL_VERSION" ]; then
+        echo "  当前状态：已安装「鼠须管」输入法（版本 ${SQUIRREL_VERSION}）"
+      else
+        echo "  当前状态：已安装「鼠须管」输入法"
+      fi
+      if [ -n "$local_pkg" ]; then
+        echo "  本地安装包：当前文件夹已有 ${local_pkg}"
+      else
+        echo "  本地安装包：当前文件夹暂未保存安装包（如需升级可选 1）"
+      fi
+    else
+      echo "  当前状态：尚未安装「鼠须管」输入法"
+      if [ -n "$local_pkg" ]; then
+        echo "  本地安装包：当前文件夹已有 ${local_pkg}（可直接双击安装）"
+      fi
+      echo "  上手只需 3 步：1.下载安装包 → 2.双击安装 → 3.同步配置"
+    fi
+
+    echo ""
+    echo "  请选择要执行的操作："
+    echo ""
+    echo "  [1] 下载最新安装包"
+    echo "      自动从国内镜像下载最新版安装包（.pkg）到当前文件夹，"
+    echo "      仅保存文件供你双击安装，不会修改电脑任何设置。"
+    echo ""
+    echo "  [2] 同步配置并启用"
+    echo "      把词库、皮肤和快捷键同步到输入法并自动生效，"
+    echo "      不会删除你原有的个人打字词频。"
+    echo ""
+    echo "  [0] 退出"
+    echo "--------------------------------------------------"
+    printf "请输入数字 [1/2/0] 并按回车（直接回车默认选 %s）：" "$default_choice"
+
+    local choice=""
+    if ! read -r choice; then
+      echo ""
+      break
+    fi
+    choice="$(printf '%s' "$choice" | tr -d '[:space:]')"
+    [ -z "$choice" ] && choice="$default_choice"
+
+    case "$choice" in
+      1)
+        download_macos_installer || true
+        ;;
+      2)
+        sync_macos || true
+        ;;
+      0|q|Q)
+        echo "已退出，祝打字愉快！"
+        break
+        ;;
+      *)
+        echo "[提示] 请输入 1、2 或 0。"
+        continue
+        ;;
+    esac
+
+    if [ -t 0 ]; then
+      echo ""
+      printf "按回车键返回主菜单（输入 0 直接退出）："
+      local next_act=""
+      read -r next_act || break
+      case "$next_act" in
+        0|q|Q)
+          echo "已退出，祝打字愉快！"
+          break
+          ;;
+      esac
+    else
+      break
+    fi
+  done
+}
+
+run_windows() {
   case "$UNAME_S" in
     MINGW*|MSYS*|CYGWIN*)
       if [ ! -f "$SCRIPT_DIR/build.cmd" ]; then
@@ -303,7 +737,12 @@ sync_windows() {
         echo "[错误] 检测到 build.cmd 为 LF 换行符，Windows cmd.exe 无法正确解析。请将其转换为 CRLF 后重试。" >&2
         exit 1
       fi
-      local args=("windows")
+      local -a args=()
+      if [ "$ACTION" = "download" ]; then
+        args+=("download")
+      elif [ "$ACTION" = "sync" ]; then
+        args+=("sync")
+      fi
       if [ "$DRY_RUN" -eq 1 ]; then
         args+=("--dry-run")
       fi
@@ -313,18 +752,25 @@ sync_windows() {
       cmd.exe //c "$(cygpath -w "$SCRIPT_DIR/build.cmd")" "${args[@]}"
       ;;
     *)
-      echo "[提示] 当前运行在 $UNAME_S，无法直接访问 Windows 的小狼毫安装目录与 %APPDATA%\\Rime。" >&2
-      echo "请将本目录复制到 Windows 后，在 PowerShell 或 CMD 中运行：" >&2
-      echo "  .\\build window" >&2
-      echo "或在 Git Bash 中运行：" >&2
-      echo "  ./build window" >&2
+      echo "[提示] 当前运行在 $UNAME_S，无法直接操作 Windows 的小狼毫。" >&2
+      echo "请将本目录复制到 Windows 后，直接双击 build.cmd，或在 PowerShell / CMD 中运行：.\\build" >&2
       exit 1
       ;;
   esac
 }
 
-if [ "$TARGET" = "macos" ]; then
-  sync_macos
+if [ "$TARGET" = "windows" ]; then
+  run_windows
 else
-  sync_windows
+  case "$ACTION" in
+    menu)
+      show_menu_macos
+      ;;
+    download)
+      download_macos_installer
+      ;;
+    sync)
+      sync_macos
+      ;;
+  esac
 fi

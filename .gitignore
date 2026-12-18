@@ -8,6 +8,13 @@ installation.yaml
 sync/
 .DS_Store
 Thumbs.db
-win_osd/*.exe
+**/win_osd/*.exe
+config/win_osd/*.exe
 *.gram
 *.gram*.part
+
+# 脚本自动下载到主目录的安装包与断点文件
+Squirrel-*.pkg
+Squirrel-*.pkg.part
+weasel-*.exe
+weasel-*.exe.part
