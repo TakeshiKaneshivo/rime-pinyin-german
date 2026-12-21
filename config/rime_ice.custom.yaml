@@ -21,6 +21,7 @@ patch:
   # 2. 追加德语键逻辑开关（无 states 防重复通知）及英文/德文/简繁弹窗开关
   switches/+:
     - name: german_keys
+    - name: german_popup
     - name: en_case_tip
       states: [ en, EN ]
     - name: de_case_tip
@@ -28,14 +29,18 @@ patch:
     - name: trad_tip
       states: [ 简, 繁 ]
 
-  # 挂载到处理器链最前端（先于 select_character 和 ascii_composer）
+  # 挂载到处理器 / 分词器 / 翻译器最前端（先于 select_character 和 ascii_composer）
   engine/processors/@before 0: lua_processor@*german_keys
+  engine/segmentors/@before 0: lua_segmentor@*german_popup_segmentor
+  engine/translators/@before 0: lua_translator@*german_popup_translator
 
-  # 德语字符键插件参数
+  # 德语字符键插件参数（需配合 default.custom.yaml 的 menu/page_size: 8 实现单页展示全部 8 项）
   german_keys:
+    mode: popup                   # popup（默认：双击 Control 弹出 8 项德语候选窗 äöüß ÄÖÜẞ）| toggle（旧版：双击切德文态四键映射）| off（关闭德文）
+    popup_preedit: "·"            # popup 模式打开时光标处行内占位提示（默认 "·"，也可改为 "de" 或 "candidate" 预览高亮字）
     double_tap_interval_ms: 350   # 双击 Control 最大间隔（毫秒，可按手感调 300~450）
     max_tap_hold_ms: 300          # 单次轻按 Control 最大按住时长（毫秒）
-    only_in_ascii_mode: true      # 仅在英文态生效，手动切回中文时不干扰 - 翻页与 [ 以词定字
+    only_in_ascii_mode: true      # 仅 mode: toggle 生效：仅在英文态启用四键映射，不干扰中文翻页与以词定字
     caps_lock_post_toggle: auto   # auto（鼠须管/小狼毫=false，Fcitx5-Rime=true）| true | false
 
   # 3. 挂载万象中文 N-gram 语法模型（需配合用户目录中的 wanxiang-lts-zh-hans.gram，缺文件时安全回退）

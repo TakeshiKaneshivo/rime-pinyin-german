@@ -625,8 +625,12 @@ sync_macos() {
   if [ -x "$deployer" ]; then
     "$deployer" --build "$target_dir" "$shared_dir" >/dev/null 2>&1 || "$deployer" --build "$target_dir" "$shared_dir"
   fi
-  if [ -x "$squirrel_bin" ]; then
-    "$squirrel_bin" --reload >/dev/null 2>&1 || "$squirrel_bin" --reload
+  # 重启鼠须管进程以彻底清空 librime-lua 内存缓存并加载最新 build/ 产物
+  # （macOS InputMethodKit 会在下次聚焦输入框或按键时自动拉起全新进程）
+  if pgrep -x Squirrel >/dev/null 2>&1; then
+    pkill -x Squirrel >/dev/null 2>&1 || true
+  elif [ -x "$squirrel_bin" ]; then
+    "$squirrel_bin" --reload >/dev/null 2>&1 || true
   fi
 
   echo ""
@@ -636,7 +640,7 @@ sync_macos() {
   echo "  常用快捷键备忘："
   echo "    · 切换中 / 英文 ：按一下 Shift"
   echo "    · 切换简 / 繁体 ：按 Control + ,"
-  echo "    · 德语特殊字符  ：快速连按两下 Control 开启 / 关闭"
+  echo "    · 德语特殊字符  ：快速连按两下 Control 弹出 8 项窗（1–8 选字）"
   echo ""
   echo "  小提示：若刚切换过去还没看到新皮肤，在顶部输入法菜单点一次「重新部署」即可。"
   return 0

@@ -47,7 +47,7 @@ patch:
     antialias_mode: grayscale
 
     # Windows DirectWrite 1pt = 1.333px：11pt (~14.7px) / 8pt (~10.7px) 视觉比例更贴近 macOS 纤薄观感
-    font_face: 'Noto Sans SC, PingFang SC, Microsoft YaHei UI, Segoe UI Emoji'
+    font_face: 'Noto Sans SC, PingFang SC, Microsoft YaHei UI, Segoe UI, Segoe UI Emoji'
     font_point: 11
     label_font_face: 'Segoe UI, Noto Sans SC, Microsoft YaHei UI'
     label_font_point: 8
