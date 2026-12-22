@@ -7,4 +7,3 @@
 scripts/build text eol=lf
 build text eol=lf
 *.sh text eol=lf
-config/word-pack/*.dict.yaml text eol=lf

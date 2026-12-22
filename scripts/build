@@ -60,7 +60,6 @@ Rime 输入法配置助手（支持 macOS 鼠须管 / Windows 小狼毫）
   ./scripts/build                           进入交互菜单（自动识别当前系统）
   ./scripts/build download                  自动从国内镜像下载最新安装包到主目录
   ./scripts/build sync [--dry-run]          同步 config/ 配置并刷新输入法使其生效
-  ./scripts/build words                     联网更新独立中文词库（需要 Node.js 20+）
   ./scripts/build [macos|window|windows]    兼容旧版命令，直接同步对应系统配置
 
 可选参数：
@@ -95,9 +94,6 @@ for arg in "$@"; do
       ;;
     sync|deploy)
       ACTION="sync"
-      ;;
-    words)
-      ACTION="words"
       ;;
     macos|mac|darwin|squirrel)
       TARGET="macos"
@@ -499,7 +495,7 @@ sync_gram_model() {
   fi
 }
 
-sync_macos() (
+sync_macos() {
   if [ "$UNAME_S" != "Darwin" ]; then
     echo "[提示] 当前系统不是 macOS ($UNAME_S)，无法部署到 macOS 鼠须管。" >&2
     return 1
@@ -593,18 +589,6 @@ sync_macos() (
 
   mkdir -p "$target_dir"
 
-  # 完整同步仅在首次部署放入词库种子，保留独立更新下载的版本。
-  local word_pack="rime_ice_local_words.dict.yaml"
-  local update_lock="$target_dir/$word_pack.lock"
-  if ! mkdir "$update_lock" 2>/dev/null; then
-    echo "[提示] 中文词库正在同步或更新，请稍后再试。" >&2
-    return 1
-  fi
-  trap 'rmdir "$update_lock"' EXIT
-  if [ ! -e "$target_dir/$word_pack" ]; then
-    cp -n "$CONFIG_DIR/word-pack/$word_pack" "$target_dir/$word_pack" || return 1
-  fi
-
   local copied_files=0 f
   for f in "${files[@]}"; do
     if [ -f "$CONFIG_DIR/$f" ]; then
@@ -654,7 +638,7 @@ sync_macos() (
   echo ""
   echo "  小提示：若刚切换过去还没看到新皮肤，在顶部输入法菜单点一次「重新部署」即可。"
   return 0
-)
+}
 
 reload_macos_squirrel() {
   local squirrel_bin="$SQUIRREL_APP/Contents/MacOS/Squirrel"
@@ -664,32 +648,6 @@ reload_macos_squirrel() {
   elif [ -x "$squirrel_bin" ]; then
     "$squirrel_bin" --reload >/dev/null 2>&1 || true
   fi
-}
-
-update_words_macos() {
-  detect_macos_squirrel
-  local deployer="$SQUIRREL_APP/Contents/MacOS/rime_deployer"
-  if [ ! -x "$deployer" ]; then
-    echo "[提示] 请先安装鼠须管并同步配置。" >&2
-    return 1
-  fi
-  if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[预览模式] 将更新 $HOME/Library/Rime 中的独立中文词库。"
-    return 0
-  fi
-  if ! command -v node >/dev/null 2>&1; then
-    echo "[提示] 联网更新需要 Node.js 20 或更新版本。" >&2
-    return 1
-  fi
-  local target_dir="$HOME/Library/Rime"
-  local status=0
-  node "$SCRIPT_DIR/update-words.mjs" "$target_dir" "$deployer" \
-    --build "$target_dir" "$SQUIRREL_APP/Contents/SharedSupport" || status=$?
-  case "$status" in
-    0) reload_macos_squirrel ;;
-    10) return 0 ;; # 词库未发生变化，无需重新加载。
-    *) return "$status" ;;
-  esac
 }
 
 show_menu_macos() {
@@ -733,11 +691,10 @@ show_menu_macos() {
     echo "  [2] 同步配置并启用"
     echo "      把词库、皮肤和快捷键同步到输入法并自动生效，"
     echo "      不会删除你原有的个人打字词频。"
-    echo "  [3] 更新中文词库（联网下载，离线输入）"
     echo ""
     echo "  [0] 退出"
     echo "--------------------------------------------------"
-    printf "请输入数字 [1/2/3/0] 并按回车（直接回车默认选 %s）：" "$default_choice"
+    printf "请输入数字 [1/2/0] 并按回车（直接回车默认选 %s）：" "$default_choice"
 
     local choice=""
     if ! read -r choice; then
@@ -754,15 +711,12 @@ show_menu_macos() {
       2)
         sync_macos || true
         ;;
-      3)
-        update_words_macos || true
-        ;;
       0|q|Q)
         echo "已退出，祝打字愉快！"
         break
         ;;
       *)
-        echo "[提示] 请输入 1、2、3 或 0。"
+        echo "[提示] 请输入 1、2 或 0。"
         continue
         ;;
     esac
@@ -800,8 +754,6 @@ run_windows() {
         args+=("download")
       elif [ "$ACTION" = "sync" ]; then
         args+=("sync")
-      elif [ "$ACTION" = "words" ]; then
-        args+=("words")
       fi
       if [ "$DRY_RUN" -eq 1 ]; then
         args+=("--dry-run")
@@ -831,9 +783,6 @@ else
       ;;
     sync)
       sync_macos
-      ;;
-    words)
-      update_words_macos
       ;;
   esac
 fi
