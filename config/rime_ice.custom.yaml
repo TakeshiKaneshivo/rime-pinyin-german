@@ -22,12 +22,13 @@ patch:
   switches/+:
     - name: german_keys
     - name: german_popup
+    # 按当前 14.5 pt 苹方主题校准留白。EN 内的零宽连接符使字母回退到 Helvetica，微调宽度。
     - name: en_case_tip
-      states: [ en, EN ]
+      states: [ "\u2007en\u2007", "\u2009E\u200DN\u2009" ]
     - name: de_case_tip
       states: [ de, DE ]
     - name: trad_tip
-      states: [ 简, 繁 ]
+      states: [ "\u00A0简\u00A0", "\u00A0繁\u00A0" ]
 
   # 挂载到处理器 / 分词器 / 翻译器最前端（先于 select_character 和 ascii_composer）
   engine/processors/@before 0: lua_processor@*german_keys

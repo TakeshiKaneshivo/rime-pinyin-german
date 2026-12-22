@@ -199,6 +199,7 @@ namespace RimeStatusOSD
         private const int HOLD_MS = 650;
         private const int FADE_STEP_MS = 16;
         private const int FADE_DURATION_MS = 160;
+        private static readonly string[] StatusLabels = { "简", "繁", "en", "EN", "de", "DE" };
 
         private readonly System.Windows.Forms.Timer _holdTimer;
         private readonly System.Windows.Forms.Timer _fadeTimer;
@@ -670,10 +671,18 @@ namespace RimeStatusOSD
                     textBounds = new RectangleF(0, 0, fontPx, fontPx);
                 }
 
-                // Use consistent pill height across 中 / en / EN / de / DE
+                // Size every standard status pill for the widest label. Longer messages can still grow.
+                float contentW = Math.Max(fontPx, textBounds.Width);
+                foreach (string label in StatusLabels)
+                {
+                    tmpPath.Reset();
+                    tmpPath.AddString(label, family, (int)FontStyle.Regular, fontPx, PointF.Empty, sf);
+                    contentW = Math.Max(contentW, tmpPath.GetBounds().Width);
+                }
+
                 float baseH = fontPx * 1.18f;
                 float contentH = Math.Max(baseH, textBounds.Height);
-                width = (int)Math.Ceiling(Math.Max(minW, textBounds.Width + padX * 2.0f + borderW * 2.0f));
+                width = (int)Math.Ceiling(Math.Max(minW, contentW + padX * 2.0f + borderW * 2.0f));
                 height = (int)Math.Ceiling(contentH + padY * 2.0f + borderW * 2.0f);
             }
 
