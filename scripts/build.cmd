@@ -85,6 +85,11 @@ if /I "%~1"=="deploy" (
     shift
     goto :parse_args
 )
+if /I "%~1"=="words" (
+    set "ACTION=words"
+    shift
+    goto :parse_args
+)
 if /I "%~1"=="window" (
     set "TARGET=windows"
     if not defined ACTION set "ACTION=sync"
@@ -153,6 +158,10 @@ if /I "%ACTION%"=="sync" (
     call :sync_weasel
     exit /b !errorlevel!
 )
+if /I "%ACTION%"=="words" (
+    call :update_words_weasel
+    exit /b !errorlevel!
+)
 exit /b 0
 
 REM ============================================================================
@@ -194,12 +203,13 @@ echo.
 echo   [2] 同步配置并启用
 echo       同步词库、皮肤和快捷键并自动刷新生效（保留个人词频），
 echo       同时启用轻量状态提示条 RimeStatusOSD.exe（极低内存占用）。
+echo   [3] 更新中文词库（联网下载，离线输入）
 echo.
 echo   [0] 退出
 echo --------------------------------------------------
 
 set "MENU_CHOICE="
-set /p "MENU_CHOICE=请输入数字 [1/2/0] 并按回车（直接回车默认选 %DEFAULT_CHOICE%）："
+set /p "MENU_CHOICE=请输入数字 [1/2/3/0] 并按回车（直接回车默认选 %DEFAULT_CHOICE%）："
 if not defined MENU_CHOICE set "MENU_CHOICE=%DEFAULT_CHOICE%"
 set "MENU_CHOICE=%MENU_CHOICE: =%"
 
@@ -211,10 +221,14 @@ if "%MENU_CHOICE%"=="2" (
     call :sync_weasel
     goto :menu_pause
 )
+if "%MENU_CHOICE%"=="3" (
+    call :update_words_weasel
+    goto :menu_pause
+)
 if "%MENU_CHOICE%"=="0" goto :menu_exit
 if /I "%MENU_CHOICE%"=="q" goto :menu_exit
 
-echo [提示] 请输入 1、2 或 0。
+echo [提示] 请输入 1、2、3 或 0。
 goto :interactive_menu
 
 :menu_pause
@@ -572,6 +586,28 @@ echo [1/3] 正在复制词库、皮肤和快捷键配置...
 
 if not exist "%RIME_USER_DIR%" mkdir "%RIME_USER_DIR%"
 
+set "WORD_PACK=rime_ice_local_words.dict.yaml"
+set "WORD_PACK_LOCK=%RIME_USER_DIR%\!WORD_PACK!.lock"
+mkdir "!WORD_PACK_LOCK!" 2>nul
+if errorlevel 1 (
+    echo [提示] 中文词库正在同步或更新，请稍后再试。
+    exit /b 1
+)
+call :sync_weasel_locked
+set "SYNC_STATUS=!errorlevel!"
+rmdir "!WORD_PACK_LOCK!"
+exit /b !SYNC_STATUS!
+
+:sync_weasel_locked
+REM 仅在首次部署放入词库种子，保留独立更新下载的版本。
+if not exist "%RIME_USER_DIR%\!WORD_PACK!" (
+    copy /-Y "%CONFIG_DIR%\word-pack\!WORD_PACK!" "%RIME_USER_DIR%\!WORD_PACK!" <nul >nul
+    if not exist "%RIME_USER_DIR%\!WORD_PACK!" (
+        echo [提示] 初始中文词库复制失败。
+        exit /b 1
+    )
+)
+
 REM 同步 win_osd 前先优雅退出已在运行的 RimeStatusOSD.exe，防止文件占用导致覆盖失败
 if exist "%RIME_USER_DIR%\win_osd\RimeStatusOSD.exe" (
     "%RIME_USER_DIR%\win_osd\RimeStatusOSD.exe" --exit >nul 2>&1
@@ -739,6 +775,26 @@ echo.
 echo   小提示：若刚装完未立即生效，右键桌面右下角小狼毫图标点一次「重新部署」。
 exit /b 0
 
+:update_words_weasel
+call :detect_weasel
+if not defined WEASEL_DEPLOYER (
+    echo [提示] 请先安装小狼毫并同步配置。
+    exit /b 1
+)
+if "%DRY_RUN%"=="1" (
+    echo [预览模式] 将更新 "%RIME_USER_DIR%" 中的独立中文词库。
+    exit /b 0
+)
+where node >nul 2>&1
+if errorlevel 1 (
+    echo [提示] 联网更新需要 Node.js 20 或更新版本。
+    exit /b 1
+)
+node "%SCRIPT_DIR%\update-words.mjs" "%RIME_USER_DIR%" "%WEASEL_DEPLOYER%" /deploy
+set "WORD_UPDATE_STATUS=!errorlevel!"
+if "!WORD_UPDATE_STATUS!"=="10" exit /b 0
+exit /b !WORD_UPDATE_STATUS!
+
 :usage
 echo Rime 输入法配置助手（Windows 小狼毫）
 echo.
@@ -747,6 +803,7 @@ echo   .\START-WINDOWS                   双击或运行进入交互菜单（推
 echo   .\scripts\build                   进入交互菜单（支持直接双击 START-WINDOWS.cmd）
 echo   .\scripts\build download          自动从国内镜像下载最新小狼毫安装包到主目录
 echo   .\scripts\build sync [--dry-run]  同步 config\ 配置并刷新小狼毫使其生效
+echo   .\scripts\build words            联网更新独立中文词库（需要 Node.js 20+）
 echo   .\scripts\build [window^|windows]  兼容旧版命令，直接同步并部署小狼毫
 echo.
 echo 可选参数：

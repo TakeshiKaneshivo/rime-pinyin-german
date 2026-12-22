@@ -446,3 +446,9 @@ speller:
     - derive/(.+)ong$/$1on/ # lon → long
     - derive/([tl])eng$/$1en/ # ten → teng
     - derive/([qwrtypsdfghjklzxcbnm])([aeio])ng$/$1ng/ # lng → lang、leng、ling、long
+    # 仅为几个高频音节增加换位或漏键路径，标记为纠错以保留标准拼写和简拼的优先级。
+    - derive/^men$/mne/correction
+    - derive/^cheng$/cehng/correction
+    - derive/^jian$/jain/correction
+    - derive/^xian$/xain/correction
+    - derive/^xian$/xan/correction

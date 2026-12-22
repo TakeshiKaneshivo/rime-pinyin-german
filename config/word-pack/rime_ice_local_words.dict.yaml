@@ -1,0 +1,52 @@
+# Rime dictionary
+# 热词参考 https://ling.cuc.edu.cn/news-info/
+# 作品与人名参考 https://m.21jingji.com/article/20261215/herald/1d31700bcea30dc8d929f06f4ec03422.html
+# https://www.juzaina.com/artdetail-17.html
+---
+name: rime_ice_local_words
+version: "2026-12-22.01"
+sort: by_weight
+...
+# 近期热词、人名与作品名
+手搓经济	shou cuo jing ji	100
+韬定律	tao ding lv	100
+智能经济新形态	zhi neng jing ji xin xing tai	100
+奥德赛时期	ao de sai shi qi	100
+中国购物开箱	zhong guo gou wu kai xiang	100
+超级周末	chao ji zhou mo	100
+古乐风华录	gu yue feng hua lu	100
+家在澳门	jia zai ao men	100
+广州风云	guang zhou feng yun	100
+此刻的生活	ci ke de sheng huo	100
+云初令	yun chu ling	100
+先出发再说	xian chu fa zai shuo	100
+吴祎琏	wu yi lian	100
+
+# 中文 IT 与 AI 术语
+断网重连	duan wang chong lian	100
+上下文压缩	shang xia wen ya suo	100
+上下文隔离	shang xia wen ge li	100
+上下文工程	shang xia wen gong cheng	100
+提示词缓存	ti shi ci huan cun	100
+缓存感知路由	huan cun gan zhi lu you	100
+词元预算	ci yuan yu suan	100
+词元速率	ci yuan su lv	100
+预填充阶段	yu tian chong jie duan	100
+推测解码	tui ce jie ma	100
+多智能体协作	duo zhi neng ti xie zuo	100
+智能体编排	zhi neng ti bian pai	100
+智能体工作流	zhi neng ti gong zuo liu	100
+推理侧扩展	tui li ce kuo zhan	100
+稀疏注意力	xi shu zhu yi li	100
+混合精度推理	hun he jing du tui li	100
+测试时计算	ce shi shi ji suan	100
+函数调用链	han shu diao yong lian	100
+生成式检索	sheng cheng shi jian suo	100
+并行工具调用	bing xing gong ju diao yong	100
+多轮工具调用	duo lun gong ju diao yong	100
+流式结构化输出	liu shi jie gou hua shu chu	100
+查询改写	cha xun gai xie	100
+语义分块	yu yi fen kuai	100
+滑动窗口注意力	hua dong chuang kou zhu yi li	100
+信息源处理	xin xi yuan chu li	100
+一键回滚	yi jian hui gun	100

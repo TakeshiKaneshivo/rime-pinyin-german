@@ -51,3 +51,13 @@ patch:
   translator/contextual_suggestions: true
   translator/max_homophones: 7
   translator/max_homographs: 7
+
+  # 独立中文词库。源码放在 Rime 用户目录，由助手单独更新。
+  translator/packs/+:
+    - rime_ice_local_words
+
+  # 默认开启双向 zh/z 模糊音。关闭时注释下面这组补丁并重新部署。
+  # 只在两侧都有标准音节的韵母上派生，降低模糊路径的可信度。
+  speller/algebra/+:
+    - fuzz/^zh(a|ai|an|ang|ao|e|ei|en|eng|i|ong|ou|u|uan|ui|un|uo)$/z$1/
+    - fuzz/^z(a|ai|an|ang|ao|e|ei|en|eng|i|ong|ou|u|uan|ui|un|uo)$/zh$1/
