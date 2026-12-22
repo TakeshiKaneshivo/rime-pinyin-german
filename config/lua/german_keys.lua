@@ -2,22 +2,29 @@
 -- German Character Keys (ÄÖÜß) for Rime (librime-lua)
 -- 兼容 macOS 鼠须管 (Squirrel) + Windows 小狼毫 (Weasel) + Linux Fcitx5/IBus-Rime
 --
--- 双击 Control 三种模式（在 rime_ice.custom.yaml 的 german_keys/mode 三选一）：
---   1. popup（默认）：
+-- 德语输入四种模式（在 rime_ice.custom.yaml 的 german_keys/mode 四选一）：
+--   1. shortcut（默认，组合键直出）：
+--       - 任意状态（中/英/大写）按 Control + 四键直接输出德语字符，禁用双击 Control 弹窗：
+--         Control + ' -> ä / Ä    Control + ; -> ö / Ö
+--         Control + [ -> ü / Ü    Control + - -> ß / ẞ (U+1E9E)
+--       - 加 Shift 切换大小写；英文大写态 EN（CapsLock 开启）遵循 Shift XOR CapsLock；
+--         中文态（含从大写 EN 按 Shift 切回中文、物理 CapsLock 灯仍亮的情况）一律按逻辑小写处理
+--       - 正在打中文拼音时触发：先保留原始拼音并与德语字符原子拼接上屏（如 gro + Ctrl+- -> groß）
+--   2. popup（双击 Control 弹窗）：
 --       - 任意状态（中/英/大写）双击 Control（左/右均可）弹出单页 8 项德语候选窗：
 --         1 ä  2 ö  3 ü  4 ß  5 Ä  6 Ö  7 Ü  8 ẞ
 --       - 正在打中文拼音时双击 Control：先保留原始拼音上屏，再立即弹窗
 --       - 1–8 / 小键盘 KP_1–KP_8 / Space / Return / 鼠标点击上屏并无缝恢复原语言态
 --       - Esc / BackSpace / 再次双击 Control 取消；按其他普通键自动关闭并透传按键
---   2. toggle（旧版切德文态四键映射，参照 german-character-keys）：
+--   3. toggle（旧版切德文态四键映射，参照 german-character-keys）：
 --       - [  -> ü / Ü    '  -> ä / Ä    ;  -> ö / Ö    -  -> ß / ẞ (U+1E9E)
 --       - Shift XOR CapsLock 精确控制大小写反转；修饰组合键原样透传
 --       - 任何非德文态双击 Control 保留拼音并切入德文态（弹 de/DE）；
 --         德文态双击 Control 退出德语映射并保留英文态（弹 en/EN）
---   3. off（关闭德文）：
---       - 完全关闭双击 Control 弹窗与德文态四键映射，仅保留简繁同步与状态弹窗协作
+--   4. off（关闭德文）：
+--       - 完全关闭德语快捷键、双击 Control 弹窗与德文态四键映射，仅保留简繁同步与状态弹窗协作
 --
--- 状态弹窗与跨应用简繁协作（两种模式均生效）：
+-- 状态弹窗与跨应用简繁协作（所有模式均生效）：
 --   * 切回中文 → 直接显示当前「简」或「繁」（不再显示「中」）
 --   * 中文按 CapsLock → 大写英文弹「EN」；再按 CapsLock 原生退回中文弹「简」/「繁」
 --   * 小写英文 ↔ 大写英文（按 CapsLock）→「en」↔「EN」
@@ -381,6 +388,35 @@ local function resolve_mapped_char(key)
     return is_upper and entry.upper or entry.lower
 end
 
+local function resolve_shortcut_char(key, context)
+    if (not key:ctrl()) or key:alt() or has_super_or_meta(key) then
+        return nil
+    end
+    local entry = KEY_MAP[key.keycode]
+    if not entry then
+        return nil
+    end
+    local shift_effective = entry.shifted or key:shift()
+    -- 仅英文态（ascii_mode=true）遵循 Shift XOR CapsLock；
+    -- 中文态（含从大写 EN 按 Shift 切回中文、物理 CapsLock 灯仍亮的情况）一律按逻辑小写处理。
+    local effective_caps = context:get_option("ascii_mode") and key:caps()
+    local is_upper = (effective_caps ~= shift_effective)
+    return is_upper and entry.upper or entry.lower
+end
+
+local function commit_shortcut_char(engine, context, env, ch)
+    hide_windows_osd(env)
+    local output = ch
+    if context:is_composing() then
+        local raw_input = context.input
+        context:clear()
+        if raw_input and raw_input ~= "" then
+            output = raw_input .. ch
+        end
+    end
+    engine:commit_text(output)
+end
+
 local function toggle_german_mode(engine, context, env, is_caps_now)
     if not is_active_german(context, env) then
         -- 任何非德文态（中文/英文）双击 Control 一律切入德文态；
@@ -416,6 +452,7 @@ M.DEFAULT_POPUP_PREEDIT = DEFAULT_POPUP_PREEDIT
 M.POPUP_ITEMS           = POPUP_ITEMS
 
 M._resolve_mapped_char = resolve_mapped_char
+M._resolve_shortcut_char = resolve_shortcut_char
 M._reset_global_state = function()
     global_traditional = nil
 end
@@ -427,12 +464,14 @@ function M.init(env)
     local config = env.engine.schema.config
 
     local mode = config:get_string("german_keys/mode")
-    if mode == "toggle" then
+    if mode == "popup" then
+        env.german_mode = "popup"
+    elseif mode == "toggle" then
         env.german_mode = "toggle"
     elseif mode == "off" or mode == "false" or mode == "disabled" or mode == "none" then
         env.german_mode = "off"
     else
-        env.german_mode = "popup"
+        env.german_mode = "shortcut"
     end
 
     local interval = config:get_int("german_keys/double_tap_interval_ms")
@@ -586,7 +625,7 @@ function M.func(key, env)
     -- 跨应用/会话静默同步简繁状态（保证切换到其他应用时首键或按 Control+, 均状态一致）
     sync_traditional_state(context, env)
 
-    -- 1. 双击 Control 检测（兼容左/右 Control，防止 Ctrl+C 等组合键与长按重复误触；mode: off 时跳过）
+    -- 1. 双击 Control 检测（兼容左/右 Control，防止 Ctrl+C 等组合键与长按重复误触；仅 popup / toggle 模式启用）
     if is_control_key(kc) then
         if env.caps_shift_down and not is_rel then
             env.caps_shift_dirty = true
@@ -594,7 +633,7 @@ function M.func(key, env)
         if env.popup_shift_down and not is_rel then
             env.popup_shift_dirty = true
         end
-        if env.german_mode == "off" then
+        if env.german_mode ~= "popup" and env.german_mode ~= "toggle" then
             return kNoop
         end
         local t = now_ms(env)
@@ -805,6 +844,16 @@ function M.func(key, env)
         return handled and kAccepted or kRejected
     end
 
+    -- 2.46 快捷键直出模式（mode: shortcut，默认）：Control + ' / ; / [ / - 直接输出 ä/ö/ü/ß，加 Shift 输出 Ä/Ö/Ü/ẞ
+    --      置于 2.5 之前，确保中文态（含从大写 EN 按 Shift 切回中文态）直接命中且按逻辑小写输出
+    if env.german_mode == "shortcut" and (not is_rel) then
+        local shortcut_ch = resolve_shortcut_char(key, context)
+        if shortcut_ch then
+            commit_shortcut_char(engine, context, env, shortcut_ch)
+            return kAccepted
+        end
+    end
+
     -- 2.5 从大写 EN/DE 按 Shift 切回中文后，若键盘 Caps Lock 灯仍亮着，剥离 Lock 标志并重注入，让中文拼音正常可用
     if not context:get_option("ascii_mode") then
         if not key:caps() then
@@ -813,6 +862,8 @@ function M.func(key, env)
             local clean_kc = kc
             if not key:shift() and not has_blocking_modifier(key) and kc >= 0x41 and kc <= 0x5a then
                 clean_kc = kc + 0x20
+            elseif key:shift() and not has_blocking_modifier(key) and kc >= 0x61 and kc <= 0x7a then
+                clean_kc = kc - 0x20
             end
             local clean_mod = key.modifier
             if has_bit(clean_mod, MASK_LOCK) then

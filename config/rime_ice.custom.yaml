@@ -35,12 +35,12 @@ patch:
   engine/segmentors/@before 0: lua_segmentor@*german_popup_segmentor
   engine/translators/@before 0: lua_translator@*german_popup_translator
 
-  # 德语字符键插件参数（需配合 default.custom.yaml 的 menu/page_size 至少为 8，才能单页展示全部 8 项）
+  # 德语字符键插件参数（切换到 popup 模式时，需配合 default.custom.yaml 的 menu/page_size 至少为 8，才能单页展示全部 8 项）
   german_keys:
-    mode: popup                   # popup（默认：双击 Control 弹出 8 项德语候选窗 äöüß ÄÖÜẞ）| toggle（旧版：双击切德文态四键映射）| off（关闭德文）
-    popup_preedit: "·"            # popup 模式打开时光标处行内占位提示（默认 "·"，也可改为 "de" 或 "candidate" 预览高亮字）
-    double_tap_interval_ms: 350   # 双击 Control 最大间隔（毫秒，可按手感调 300~450）
-    max_tap_hold_ms: 300          # 单次轻按 Control 最大按住时长（毫秒）
+    mode: shortcut                # shortcut（默认：Control + ' / ; / [ / - 直出 ä/ö/ü/ß，加 Shift 输出 Ä/Ö/Ü/ẞ）| popup（双击 Control 弹出 8 项德语候选窗）| toggle（旧版：双击切德文态四键映射）| off（关闭德文）
+    popup_preedit: "·"            # 仅 mode: popup 生效：弹窗打开时光标处行内占位提示（默认 "·"，也可改为 "de" 或 "candidate" 预览高亮字）
+    double_tap_interval_ms: 350   # 仅 mode: popup / toggle 生效：双击 Control 最大间隔（毫秒，可按手感调 300~450）
+    max_tap_hold_ms: 300          # 仅 mode: popup / toggle 生效：单次轻按 Control 最大按住时长（毫秒）
     only_in_ascii_mode: true      # 仅 mode: toggle 生效：仅在英文态启用四键映射，不干扰中文翻页与以词定字
     caps_lock_post_toggle: auto   # auto（鼠须管/小狼毫=false，Fcitx5-Rime=true）| true | false
 

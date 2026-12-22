@@ -1,6 +1,6 @@
 # rime-pinyin-german
 
-面向中文用户的 **中英拼音 + 德语优化** Rime 跨平台配置包（**macOS 鼠须管 Squirrel** / **Windows 小狼毫 Weasel**）：保留 QWERTY 键位习惯，双击 `Control` 输入 `ä / ö / ü / ß`，内置双击装机与同步助手。
+面向中文用户的 **中英拼音 + 德语优化** Rime 跨平台配置包（**macOS 鼠须管 Squirrel** / **Windows 小狼毫 Weasel**）：保留 QWERTY 键位习惯，`Control` 组合键直出 `ä / ö / ü / ß`（也可选双击 `Control` 弹窗或德文态），内置双击装机与同步助手。
 
 > **快速跳转**：[核心设计](#核心设计) · [快速使用](#快速使用) · [打字操作](#打字操作) · [双端区别](#双端区别) · [自定义修改](#自定义修改) · [本地皮肤工作台](#本地皮肤工作台) · [分支与目录](#分支与目录)
 
@@ -18,7 +18,7 @@
 | **方案与词库** | 雾凇全拼 `rime_ice` + 英文混输 `melt_eng` | 保留基础字表与词库（`8105`/`base`/`ext`/`tencent`/`others` + `en_ext`/`en`）；在**低优先级层**挂载 3 字以上去重词库：IT/AI 专业术语（`it_tech`、`en_it`）与萌娘百科（`moegirl`），不干扰高频日常词；内置 Emoji / 拆字 / 计算器等插件。 |
 | **语法模型** | 万象中文 N-gram（`wanxiang-lts-zh-hans.gram`） | 在 `rime_ice.custom.yaml` 启用上下文联想与搭配（`2–5` 字），提升整句准确率；约 366 MB，由同步助手优先走 CNB 镜像下载或同盘硬链接复用，缺失时自动安全回退。 |
 | **快捷键** | 少误触 + 跨应用一致 | 仅**左 `Shift`** 切中英（右 `Shift` 禁用）；**`Control+,`**（兼 `Control+Shift+4`）切简繁并全局同步，大/小写锁开启均生效；**`-`/`=`** 翻页（不占 `,`/`.` 与 `[`/`]`）；每页 **9** 候选。详见 [打字操作](#打字操作)。 |
-| **德语与弹窗** | `lua/german_keys.lua` | **双击 `Control`** 支持三种模式：默认 **`popup`** 弹出单页 8 项德语候选窗（`1–8` 选 `ä ö ü ß Ä Ö Ü ẞ`）、可选 **`toggle`** 旧版德文态四键映射（`[` `'` `;` `-`）、可选 **`off`** 关闭德文；状态弹窗统一精简为 **`简` / `繁` / `en` / `EN`**（`toggle` 模式另含 **`de` / `DE`**）。 |
+| **德语与弹窗** | `lua/german_keys.lua` | 支持四种模式：默认 **`shortcut`** 组合键直出（`Control + ' / ; / [ / -` 输出 `ä / ö / ü / ß`，加 `Shift` 输出 `Ä / Ö / Ü / ẞ`）、可选 **`popup`** 双击 `Control` 弹出单页 8 项德语候选窗（`1–8` 选字）、可选 **`toggle`** 旧版双击切德文态四键映射、可选 **`off`** 关闭德文；状态弹窗统一精简为 **`简` / `繁` / `en` / `EN`**（`toggle` 模式另含 **`de` / `DE`**）。 |
 | **默认皮肤** | 复刻 macOS 26 液态玻璃 | 双端共有 **9 套浅深配对皮肤**，鼠须管另有 **5 套毛玻璃预设**。鼠须管默认使用细描边玻璃，小狼毫默认使用极净无高亮。 |
 
 ---
@@ -45,11 +45,11 @@
 | 操作 | 状态 | 行为 |
 | :--- | :--- | :--- |
 | **轻按左 `Shift`**（右 `Shift` 禁用） | 中文态 | 未上屏拼音直接上屏 → 切英文态（弹 `en`/`EN`） |
-| **轻按左 `Shift`** | 英文 / 德文态 | 切回中文态并关闭德语映射 → 弹 `简` / `繁` |
+| **轻按左 `Shift`** | 英文 / 德文态 | 切回中文态并关闭德语映射 → 弹 `简` / `繁`；若在大写 `EN` 态下切回，中文态按逻辑小写处理（拼音与 `Control+键` 均小写，再按 `Caps Lock` 可静默灭灯） |
 | **按 `Caps Lock`** | 中文态 | 清空未上屏拼音 → 大写英文（弹 `EN`）；再按退回中文 |
 | **按 `Caps Lock`** | 英文 / 德文态 | 保持语言，切 `en`↔`EN` 或 `de`↔`DE`（不退回中文） |
-| **双击 `Control`**（左右均可，`≤350ms`） | 默认弹窗模式（`mode: popup`） | 任意中/英/大写态均弹出单页 8 项德语窗（**`1 ä  2 ö  3 ü  4 ß  5 Ä  6 Ö  7 Ü  8 ẞ`**），按 `1–8` / `空格` / `回车` 或鼠标点选即上屏并无缝恢复原语言态；中文打字中触发会先保留原始拼音上屏再弹窗；`Esc`/`BackSpace`/再双击取消，按其他键自动关闭并透传 |
-| **双击 `Control` + 4 键**（`[` `'` `;` `-`） | 可选模式（`toggle` / `off`） | 在 `rime_ice.custom.yaml` 将 `german_keys/mode` 改为 `toggle` 可启用旧版双击进/出德文态（弹 `de`/`DE` + 四键输出 **`ü/ä/ö/ß`** / **`Ü/Ä/Ö/ẞ`**）；改为 `off` 可彻底关闭德文功能 |
+| **`Control + ' / ; / [ / -`**（加 `Shift` 大写） | 默认直出模式（`mode: shortcut`） | 任意中/英/大写态直出 **`ä / ö / ü / ß`**，加 `Shift` 输出 **`Ä / Ö / Ü / ẞ`**（如 `Control+-` → `ß`、`Control+Shift+-` → `ẞ`）；中文打拼音中触发先保留原拼音拼接上屏（如 `gro` + `Control+-` → `groß`）；大写英文态 `EN` 遵循 `Shift XOR CapsLock`，中文态始终按小写；默认模式下禁用双击 `Control` 弹窗 |
+| **双击 `Control`**（左右均可，`≤350ms`） | 可选模式（`popup` / `toggle` / `off`） | 在 `rime_ice.custom.yaml` 将 `german_keys/mode` 改为 `popup` 可切回双击弹出 8 项德语窗（`1 ä 2 ö 3 ü 4 ß 5 Ä 6 Ö 7 Ü 8 ẞ`）；改为 `toggle` 可启用旧版双击进/出德文态（弹 `de`/`DE` + 四键映射）；改为 `off` 可彻底关闭德文功能 |
 | **`Control+,`**（或 `Control+Shift+4`） | 任意状态 | 中文态即时切简↔繁并弹窗；英/德文态静默切换；**跨应用全局同步** |
 | **`Control+Shift+3`** | 任意状态 | 切换中 / 英文标点 |
 | **翻页 / 选词 / 移动** | 候选展开时 | `-`/`=` 翻页、`1–9` 选词、`空格`上屏、`回车`留拼音、`Tab`/`Alt(Option)+←/→` 移音节 |
@@ -90,7 +90,7 @@
 | 皮肤 / 字体字号 / 横竖排 | `config/squirrel.custom.yaml`<br>`config/weasel.custom.yaml` | `style/+` 下 `color_scheme` / `color_scheme_dark` 及布局项 |
 | 候选数 / 翻页 / 简繁等快捷键 / 双拼 | `config/default.custom.yaml` | `menu/page_size`、`key_binder/bindings`（如 `Control+comma`）、`schema_list` |
 | 右 `Shift` / `Caps Lock` 行为 | `config/default.yaml`（或补丁写入 `default.custom.yaml`） | `ascii_composer/switch_key` |
-| 德语模式（弹窗/旧版/关闭）、占位符、双击间隔、关闭长句模型 | `config/rime_ice.custom.yaml` | `german_keys/mode`（`popup` 默认 / `toggle` 旧版四键 / `off` 关闭德文）、`popup_preedit`（默认 `"·"`，可选 `"de"` / `"candidate"`）、`double_tap_interval_ms`（默认 `350`）或删除 `grammar` 段（德语候选要单页显示时，`menu/page_size` 至少为 8） |
+| 德语模式（直出/弹窗/旧版/关闭）、占位符、双击间隔、关闭长句模型 | `config/rime_ice.custom.yaml` | `german_keys/mode`（`shortcut` 默认 / `popup` 弹窗 / `toggle` 旧版四键 / `off` 关闭德文）、`popup_preedit`（仅 `popup` 生效，默认 `"·"`，可选 `"de"` / `"candidate"`）、`double_tap_interval_ms`（仅 `popup`/`toggle` 生效，默认 `350`）或删除 `grammar` 段（`popup` 模式需单页显示时，`menu/page_size` 至少为 8） |
 | 德语 4 个映射键位 | `config/lua/german_keys.lua` | 文件顶部 `KEY_MAP` |
 | 增删词库 / 固定短语 | `config/rime_ice.dict.yaml` / `melt_eng.dict.yaml` / `custom_phrase.txt` | 注释不需要的 `import_tables` 项或增补短语 |
 | 恢复 Windows 原生气泡 | `config/weasel.custom.yaml` | `show_notifications: false` 改为 `true` 并移除 OSD 自启 |
