@@ -50,7 +50,7 @@ patch:
     font_face: 'Noto Sans SC, PingFang SC, Microsoft YaHei UI, Segoe UI, Segoe UI Emoji'
     font_point: 11
     label_font_face: 'Segoe UI, Noto Sans SC, Microsoft YaHei UI'
-    label_font_point: 8
+    label_font_point: 9
     comment_font_face: 'Noto Sans SC, Microsoft YaHei UI, Segoe UI'
     comment_font_point: 8
 
@@ -59,14 +59,14 @@ patch:
     min_width: 0
     min_height: 0
     border_width: 1
-    margin_x: 8
-    margin_y: 3
+    margin_x: 11
+    margin_y: 4
     spacing: 6
-    candidate_spacing: 11
+    candidate_spacing: 4
     hilite_spacing: 4
     hilite_padding_x: 6
     hilite_padding_y: 2
-    corner_radius: 10
+    corner_radius: 16
     round_corner: 8
     # 对齐 macOS shadow_size: 0，消除半透明窗口外圈发灰阴影
     shadow_radius: 0
@@ -79,7 +79,7 @@ patch:
       author: 'Liquid Glass (macOS 26 Style)'
       color_format: abgr
       back_color: 0xfafbf9f8
-      border_color: 0xe0d8d0ca
+      border_color: 0xd9979b8d
       shadow_color: 0x00000000
       candidate_back_color: 0x00000000
       hilited_back_color: 0x00000000
