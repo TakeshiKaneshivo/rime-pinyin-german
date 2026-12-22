@@ -401,11 +401,11 @@ sync_gram_model() {
   local dst_gram="$target_dir/$GRAM_FILE"
 
   if [ "$SKIP_GRAM" -eq 1 ]; then
-    echo "[2/3] 已指定跳过智能长句联想词库（$GRAM_FILE）。"
+    echo "[2/3] 已指定跳过智能长句联想词库（${GRAM_FILE}）。"
     return 0
   fi
 
-  echo "[2/3] 正在准备智能长句联想词库（$GRAM_FILE，约 366 MB）..."
+  echo "[2/3] 正在准备智能长句联想词库（${GRAM_FILE}，约 366 MB）..."
 
   local src_size dst_size
   src_size="$(file_size_bytes "$src_gram")"
@@ -464,7 +464,7 @@ sync_gram_model() {
           rm -f "${src_gram}.cnb.part" "${src_gram}.gh.part" "${src_gram}.part"
           src_size="$part_size"
           downloaded=1
-          echo "      下载完成（来源：$g_name，约 $((src_size / 1024 / 1024)) MB）。"
+          echo "      下载完成（来源：${g_name}，约 $((src_size / 1024 / 1024)) MB）。"
           break
         else
           rm -f "$g_part"
@@ -502,7 +502,7 @@ sync_macos() {
   fi
 
   if [ ! -d "$CONFIG_DIR" ]; then
-    echo "[提示] 未找到配置目录：$CONFIG_DIR，请确认目录完整后再运行。" >&2
+    echo "[提示] 未找到配置目录：${CONFIG_DIR}，请确认目录完整后再运行。" >&2
     return 1
   fi
 
@@ -570,13 +570,13 @@ sync_macos() {
       [ -d "$CONFIG_DIR/$d" ] && echo "  DIR   $d/"
     done
     if [ "$SKIP_GRAM" -eq 1 ]; then
-      echo "  SKIP  $GRAM_FILE（已指定 --skip-gram）"
+      echo "  SKIP  ${GRAM_FILE}（已指定 --skip-gram）"
     elif [ "$(file_size_bytes "$CONFIG_DIR/$GRAM_FILE")" -ge "$GRAM_MIN_BYTES" ]; then
-      echo "  GRAM  $GRAM_FILE（使用 config/ 本地缓存，免下载）"
+      echo "  GRAM  ${GRAM_FILE}（使用 config/ 本地缓存，免下载）"
     elif [ "$(file_size_bytes "$target_dir/$GRAM_FILE")" -ge "$GRAM_MIN_BYTES" ]; then
-      echo "  GRAM  $GRAM_FILE（目标目录已存在，直接复用）"
+      echo "  GRAM  ${GRAM_FILE}（目标目录已存在，直接复用）"
     else
-      echo "  GRAM  $GRAM_FILE（将优先从 CNB 国内官方镜像下载约 366 MB，失败自动回退国内加速/GitHub）"
+      echo "  GRAM  ${GRAM_FILE}（将优先从 CNB 国内官方镜像下载约 366 MB，失败自动回退国内加速/GitHub）"
     fi
     echo "[预览模式] 随后将自动刷新并重新加载鼠须管配置。"
     return 0
@@ -760,7 +760,7 @@ run_windows() {
       cmd.exe //c "$(cygpath -w "$SCRIPT_DIR/build.cmd")" "${args[@]}"
       ;;
     *)
-      echo "[提示] 当前运行在 $UNAME_S，无法直接操作 Windows 的小狼毫。" >&2
+      echo "[提示] 当前运行在 ${UNAME_S}，无法直接操作 Windows 的小狼毫。" >&2
       echo "请将本目录复制到 Windows 后，直接双击主目录的 START-WINDOWS.cmd，或在 PowerShell / CMD 中运行：.\\scripts\\build" >&2
       exit 1
       ;;

@@ -1,0 +1,16 @@
+{
+  "name": "rime-theme-editor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "theme": "node server.mjs",
+    "test:themes": "node --test theme-editor.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

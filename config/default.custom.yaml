@@ -10,8 +10,8 @@ patch:
   schema_list:
     - schema: rime_ice
 
-  # 每页候选词个数设为 8（数字键 1–8 选词）
-  menu/page_size: 8
+  # 每页候选词个数设为 9（数字键 1–9 选词）
+  menu/page_size: 9
 
   # 翻页键仅保留 - / =（不启用 , / . 和 [ / ] 翻页，保留其余常用快捷键与小键盘映射）
   key_binder/bindings:

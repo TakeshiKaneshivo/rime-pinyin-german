@@ -34,7 +34,7 @@ patch:
   engine/segmentors/@before 0: lua_segmentor@*german_popup_segmentor
   engine/translators/@before 0: lua_translator@*german_popup_translator
 
-  # 德语字符键插件参数（需配合 default.custom.yaml 的 menu/page_size: 8 实现单页展示全部 8 项）
+  # 德语字符键插件参数（需配合 default.custom.yaml 的 menu/page_size 至少为 8，才能单页展示全部 8 项）
   german_keys:
     mode: popup                   # popup（默认：双击 Control 弹出 8 项德语候选窗 äöüß ÄÖÜẞ）| toggle（旧版：双击切德文态四键映射）| off（关闭德文）
     popup_preedit: "·"            # popup 模式打开时光标处行内占位提示（默认 "·"，也可改为 "de" 或 "candidate" 预览高亮字）

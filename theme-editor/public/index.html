@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN" data-theme-pref="light" data-resolved-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rime 皮肤工作台</title>
+  <link rel="stylesheet" href="/editor.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">ㄓ</span>
+        <h1>Rime 皮肤工作台</h1>
+      </div>
+      <button type="button" id="drawer-trigger" class="skin-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="library-drawer">
+        <span id="trigger-swatches" class="swatches" aria-hidden="true"><i></i><i></i></span>
+        <span class="trigger-text">
+          <span class="trigger-label">皮肤库</span>
+          <strong id="trigger-name">加载中…</strong>
+        </span>
+        <span id="trigger-count" class="trigger-badge" hidden>0</span>
+        <kbd class="kbd" aria-hidden="true">⌘K</kbd>
+        <span class="chevron" aria-hidden="true">▾</span>
+      </button>
+    </div>
+
+    <nav class="segmented platform" aria-label="输入法平台">
+      <button type="button" data-platform="squirrel" aria-pressed="false">鼠须管</button>
+      <button type="button" data-platform="weasel" aria-pressed="false">小狼毫</button>
+    </nav>
+
+    <div class="top-actions">
+      <div class="segmented workbench-theme" role="group" aria-label="工作台外观">
+        <button type="button" data-wb-theme="light" aria-pressed="true" title="浅色工作台">浅</button>
+        <button type="button" data-wb-theme="dark" aria-pressed="false" title="深色工作台">深</button>
+        <button type="button" data-wb-theme="auto" aria-pressed="false" title="跟随系统外观">自动</button>
+      </div>
+      <button type="button" id="sync">同步到项目</button>
+      <button type="button" id="save">保存草稿</button>
+      <button type="button" id="deploy" class="primary">部署到本机</button>
+    </div>
+  </header>
+
+  <div class="statusbar">
+    <span id="source"></span>
+    <p id="status" role="status" aria-live="polite">正在读取皮肤库…</p>
+  </div>
+
+  <main class="workbench">
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+    <aside id="library-drawer" class="panel library-drawer" role="dialog" aria-modal="true" aria-labelledby="library-heading" aria-hidden="true" inert>
+      <div class="panel-heading">
+        <div class="drawer-title">
+          <h2 id="library-heading">皮肤库</h2>
+          <span id="library-count" class="muted"></span>
+        </div>
+        <div class="drawer-head-actions">
+          <button id="new" type="button" class="small-button primary">＋ 新建</button>
+          <button id="drawer-close" type="button" class="icon-button" aria-label="关闭皮肤库">×</button>
+        </div>
+      </div>
+      <div class="library-tools">
+        <input id="search" type="search" placeholder="搜索皮肤名称或标识…" aria-label="搜索皮肤">
+        <label class="file-button">导入 YAML<input id="import" type="file" accept=".yaml,.yml,text/yaml,text/plain" aria-label="导入 YAML"></label>
+      </div>
+      <div id="library-list" class="skin-list"></div>
+      <div class="library-footer">
+        <button type="button" class="text-button" id="refresh">重读本机配置</button>
+        <button type="button" class="text-button" id="export">导出配置</button>
+      </div>
+    </aside>
+
+    <section class="panel preview-panel" aria-labelledby="selection-title">
+      <div class="panel-heading preview-heading">
+        <div class="preview-title-block">
+          <p class="subhead">候选窗预览</p>
+          <h2 id="selection-title">皮肤预览</h2>
+        </div>
+        <div class="preview-head-actions">
+          <div class="segmented" aria-label="预览背景">
+            <button data-scene="gradient" type="button" aria-pressed="true">渐变</button>
+            <button data-scene="document" type="button" aria-pressed="false">文档</button>
+          </div>
+          <button type="button" id="use-preview" class="small-button">选为部署主题</button>
+        </div>
+      </div>
+
+      <div id="previews" class="previews" data-background="gradient">
+        <div class="preview-frame">
+          <span class="mode-tag">浅色</span>
+          <div class="scene" data-mode="light"><div class="document"></div><div class="candidate" id="light-preview"></div></div>
+        </div>
+        <div class="preview-frame">
+          <span class="mode-tag">深色</span>
+          <div class="scene" data-mode="dark"><div class="document"></div><div class="candidate" id="dark-preview"></div></div>
+        </div>
+      </div>
+
+      <p class="muted preview-hint">点击候选词可比较高亮。系统材质以实际候选窗为准。</p>
+
+      <fieldset class="apply-fields">
+        <legend>部署主题</legend>
+        <label>浅色<select id="light-selection"></select></label>
+        <label>深色<select id="dark-selection"></select></label>
+      </fieldset>
+
+      <div class="runtime-info">
+        <p id="active-theme" class="muted"></p>
+        <div class="runtime-actions">
+          <button type="button" class="text-button" id="preview-pair" aria-pressed="false">预览部署组合</button>
+          <button type="button" class="text-button" id="restore" hidden>恢复上次备份</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel inspector" aria-labelledby="inspect-heading">
+      <div class="panel-heading inspector-heading">
+        <div class="inspector-title">
+          <h2 id="inspect-heading">皮肤设置</h2>
+          <span id="skin-id" class="id-pill code"></span>
+        </div>
+        <div class="inspector-head-actions">
+          <label id="link-wrapper" class="check inline-check"><input id="link-modes" type="checkbox">联动浅深</label>
+          <div class="segmented" aria-label="编辑模式">
+            <button type="button" data-mode="light" aria-pressed="true">浅色</button>
+            <button type="button" data-mode="dark" aria-pressed="false">深色</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="empty-inspector" class="empty" hidden>点击顶栏「皮肤库」选择一套皮肤，或新建一套。</div>
+
+      <div id="inspector-body">
+        <div class="skin-meta">
+          <label class="field name-field">
+            <span>显示名称</span>
+            <input id="skin-name" type="text" maxlength="120">
+          </label>
+          <div class="skin-actions">
+            <button type="button" id="duplicate" class="small-button">复制</button>
+            <button type="button" id="export-skin" class="small-button">导出此皮肤</button>
+            <button type="button" id="remove" class="small-button danger">删除</button>
+          </div>
+        </div>
+        <div id="appearance-controls" class="controls-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="dialog-form">
+      <div class="panel-heading"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" class="icon-button" aria-label="关闭">×</button></div>
+      <div id="dialog-content"></div>
+      <p id="dialog-error" class="muted" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="dialog-cancel">取消</button><button type="submit" id="dialog-submit" class="primary">确认</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

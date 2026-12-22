@@ -18,3 +18,9 @@ Squirrel-*.pkg
 Squirrel-*.pkg.part
 weasel-*.exe
 weasel-*.exe.part
+
+# Local theme editor dependencies, drafts and deployment backups
+/theme-editor/node_modules/
+/theme-editor/.workspace/
+# Legacy workbench data, migrated on startup
+/.rime-theme-workspace/

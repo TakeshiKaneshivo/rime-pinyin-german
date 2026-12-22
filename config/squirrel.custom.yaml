@@ -1,13 +1,18 @@
 # ============================================================================
 # Liquid Glass (macOS 26 Tahoe 风格) · Rime 鼠须管 (Squirrel 1.0+) 皮肤配置
-# 包含 9 套液态玻璃方案 (Default + A–H)，每套均含浅色 + 深色，原生跟随系统自动切换
+# 包含 14 套液态玻璃方案，每套均含浅色 + 深色，跟随系统外观自动切换
 #
 # 放置路径：~/Library/Rime/squirrel.custom.yaml
 # 生效方式：点顶部菜单栏鼠须管图标 →「重新部署」(或 Command+Option+`)
 # 切换方案：修改下方 style 里的 color_scheme 与 color_scheme_dark 两行即可
 #
-# 9 套方案速查（替换 <name> 为对应英文名）：
-#   default  -> 默认 · 极净无高亮（默认，无高亮块 · 编号与候选词完全不高亮 · 极致统一）
+# 方案速查（将 style 中的方案名配对改为 liquid_glass_<name>_light / liquid_glass_<name>_dark）：
+#   default  -> 默认 · 极净无高亮（无高亮块 · 编号与候选词完全不高亮 · 极致统一）
+#   thin_mist -> 薄雾（底色不透明度浅色 41% / 深色 46%）
+#   clear_glass -> 清透（底色不透明度浅色 25% / 深色 31%）
+#   rounded_glass -> 圆润毛玻璃（清透配色，圆角 13，保留原有内容内距）
+#   rimmed_glass -> 细描边玻璃（默认，系统毛玻璃，细白边框）
+#   near_clear -> 近透明（底色不透明度浅色 9% / 深色 15%）
 #   crystal  -> A · 冰晶原色（中性毛玻璃 + Apple 蓝胶囊）
 #   clear    -> B · 极光冰透（极透霜白胶囊 + 极光蓝编号）
 #   prism    -> C · 霓虹棱镜（冷冽冰蓝毛玻璃 + 宝石蓝胶囊）
@@ -20,9 +25,9 @@
 
 patch:
   style/+:
-    # 自动跟随 macOS 浅色 / 深色模式切换（默认启用 default 极净无高亮）
-    color_scheme: liquid_glass_default_light
-    color_scheme_dark: liquid_glass_default_dark
+    # 自动跟随 macOS 浅色 / 深色模式切换（默认启用细描边玻璃）
+    color_scheme: liquid_glass_rimmed_glass_light
+    color_scheme_dark: liquid_glass_rimmed_glass_dark
 
     # 单行横排浮动胶囊（与 macOS 行内拼音预编辑一致，无顶部预编辑栏）
     candidate_list_layout: linear
@@ -32,7 +37,7 @@ patch:
     memorize_size: true
     show_paging: false
 
-    # macOS 原生毛玻璃（NSVisualEffectView）
+    # macOS 原生半透明材质（由系统和鼠须管版本决定）
     # mutual_exclusive 必须为 false，让半透明高亮胶囊像 CSS 一样叠在玻璃背板上，不镂空背板
     translucency: true
     mutual_exclusive: false
@@ -93,6 +98,175 @@ patch:
       hilited_candidate_text_color: 0xe6faf6f5
       hilited_candidate_label_color: 0x9eb2aeae
       hilited_comment_text_color: 0x80beb4b0
+
+    # 默认款的三档轻底色变体。鼠须管颜色格式为 0xAABBGGRR，AA 是不透明度。
+    liquid_glass_thin_mist_light:
+      name: '液态玻璃 · 薄雾 · 浅色'
+      color_space: srgb
+      back_color: 0x68faf8f7
+      border_color: 0xc0ffffff
+      text_color: 0xe6161212
+      hilited_text_color: 0xe6161212
+      candidate_text_color: 0xe6161212
+      label_color: 0xa6484343
+      comment_text_color: 0x99625c58
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xe6161212
+      hilited_candidate_label_color: 0xa6484343
+      hilited_comment_text_color: 0x99625c58
+
+    liquid_glass_thin_mist_dark:
+      name: '液态玻璃 · 薄雾 · 深色'
+      color_space: srgb
+      back_color: 0x761e1816
+      border_color: 0x38ffffff
+      text_color: 0xe6faf6f5
+      hilited_text_color: 0xe6faf6f5
+      candidate_text_color: 0xe6faf6f5
+      label_color: 0xb2c5c0c0
+      comment_text_color: 0x99d2cbc7
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xe6faf6f5
+      hilited_candidate_label_color: 0xb2c5c0c0
+      hilited_comment_text_color: 0x99d2cbc7
+
+    liquid_glass_clear_glass_light:
+      name: '液态玻璃 · 清透 · 浅色'
+      color_space: srgb
+      back_color: 0x40faf8f7
+      border_color: 0xa6ffffff
+      text_color: 0xf0161212
+      hilited_text_color: 0xf0161212
+      candidate_text_color: 0xf0161212
+      label_color: 0xb23e3939
+      comment_text_color: 0xa6524c48
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xf0161212
+      hilited_candidate_label_color: 0xb23e3939
+      hilited_comment_text_color: 0xa6524c48
+
+    liquid_glass_clear_glass_dark:
+      name: '液态玻璃 · 清透 · 深色'
+      color_space: srgb
+      back_color: 0x501e1816
+      border_color: 0x40ffffff
+      text_color: 0xf0faf6f5
+      hilited_text_color: 0xf0faf6f5
+      candidate_text_color: 0xf0faf6f5
+      label_color: 0xbad8d3d3
+      comment_text_color: 0xa6e0d9d5
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xf0faf6f5
+      hilited_candidate_label_color: 0xbad8d3d3
+      hilited_comment_text_color: 0xa6e0d9d5
+
+    # 圆角增加 3pt，横向和纵向边距各减 3pt，保持原有内容内距。
+    liquid_glass_rounded_glass_light:
+      name: '液态玻璃 · 圆润毛玻璃 · 浅色'
+      color_space: srgb
+      corner_radius: 13
+      border_height: -8
+      border_width: -4
+      back_color: 0x40faf8f7
+      border_color: 0xa6ffffff
+      text_color: 0xf0161212
+      hilited_text_color: 0xf0161212
+      candidate_text_color: 0xf0161212
+      label_color: 0xb23e3939
+      comment_text_color: 0xa6524c48
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xf0161212
+      hilited_candidate_label_color: 0xb23e3939
+      hilited_comment_text_color: 0xa6524c48
+
+    liquid_glass_rounded_glass_dark:
+      name: '液态玻璃 · 圆润毛玻璃 · 深色'
+      color_space: srgb
+      corner_radius: 13
+      border_height: -8
+      border_width: -4
+      back_color: 0x501e1816
+      border_color: 0x40ffffff
+      text_color: 0xf0faf6f5
+      hilited_text_color: 0xf0faf6f5
+      candidate_text_color: 0xf0faf6f5
+      label_color: 0xbad8d3d3
+      comment_text_color: 0xa6e0d9d5
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xf0faf6f5
+      hilited_candidate_label_color: 0xbad8d3d3
+      hilited_comment_text_color: 0xa6e0d9d5
+
+    # 横纵边距均为正，鼠须管会绘制自定义描边。
+    liquid_glass_rimmed_glass_light:
+      name: '液态玻璃 · 细描边玻璃 · 浅色'
+      color_space: srgb
+      font_point: 14.5
+      corner_radius: 5
+      hilited_corner_radius: 4
+      border_height: 0.5
+      border_width: 2
+      back_color: 0x00faf8f7
+      border_color: 0xe0ffffff
+      text_color: 0xf0161212
+      hilited_text_color: 0xf0161212
+      candidate_text_color: 0xf0161212
+      label_color: 0xb23e3939
+      comment_text_color: 0xa6524c48
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xf0161212
+      hilited_candidate_label_color: 0xb23e3939
+      hilited_comment_text_color: 0xa6524c48
+
+    liquid_glass_rimmed_glass_dark:
+      name: '液态玻璃 · 细描边玻璃 · 深色'
+      color_space: srgb
+      font_point: 14.5
+      corner_radius: 5
+      hilited_corner_radius: 4
+      border_height: 0.5
+      border_width: 2
+      back_color: 0x001e1816
+      border_color: 0x80ffffff
+      text_color: 0xf0faf6f5
+      hilited_text_color: 0xf0faf6f5
+      candidate_text_color: 0xf0faf6f5
+      label_color: 0xbad8d3d3
+      comment_text_color: 0xa6e0d9d5
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xf0faf6f5
+      hilited_candidate_label_color: 0xbad8d3d3
+      hilited_comment_text_color: 0xa6e0d9d5
+
+    liquid_glass_near_clear_light:
+      name: '液态玻璃 · 近透明 · 浅色'
+      color_space: srgb
+      back_color: 0x18faf8f7
+      border_color: 0x92ffffff
+      text_color: 0xff161212
+      hilited_text_color: 0xff161212
+      candidate_text_color: 0xff161212
+      label_color: 0xc03a3535
+      comment_text_color: 0xb24c4642
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xff161212
+      hilited_candidate_label_color: 0xc03a3535
+      hilited_comment_text_color: 0xb24c4642
+
+    liquid_glass_near_clear_dark:
+      name: '液态玻璃 · 近透明 · 深色'
+      color_space: srgb
+      back_color: 0x261e1816
+      border_color: 0x4dffffff
+      text_color: 0xfffaf6f5
+      hilited_text_color: 0xfffaf6f5
+      candidate_text_color: 0xfffaf6f5
+      label_color: 0xc4e3dede
+      comment_text_color: 0xb2ebe4e0
+      hilited_candidate_back_color: 0x00000000
+      hilited_candidate_text_color: 0xfffaf6f5
+      hilited_candidate_label_color: 0xc4e3dede
+      hilited_comment_text_color: 0xb2ebe4e0
 
     liquid_glass_crystal_light:
       name: '液态玻璃 · A · 冰晶原色 (Crystal) · 浅色'
